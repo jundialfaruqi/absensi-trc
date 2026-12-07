@@ -8,100 +8,46 @@
         link.remove();
     ">
     <style>
-        .cally {
+        .ampra-month-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 0.375rem;
+        }
+
+        .ampra-month-btn {
+            height: 2.35rem;
             font-size: 0.75rem;
+            font-weight: 600;
             color: var(--color-base-content);
-        }
-
-        .cally::part(container) {
-            user-select: none;
-            padding: 0.75rem 1rem;
-        }
-
-        .cally::part(header) {
-            direction: ltr;
-        }
-
-        .cally::part(button) {
-            color: var(--color-base-content);
-            background: var(--color-base-200);
-            border: 1px solid var(--color-base-300);
+            background: transparent;
+            border: 1px solid transparent;
             border-radius: var(--radius-field, 0.5rem);
-            padding: 0.4rem;
             cursor: pointer;
-            display: inline-flex;
+            display: flex;
             align-items: center;
             justify-content: center;
+            transition: all 0.15s ease;
         }
 
-        .cally::part(button):hover {
-            background: var(--color-base-300);
-        }
-
-        .cally calendar-month {
-            width: 100%;
-            color: var(--color-base-content);
-        }
-
-        .cally calendar-month::part(th) {
-            block-size: auto;
-            font-weight: 500;
-        }
-
-        .cally calendar-month::part(head) {
-            opacity: 0.65;
-            font-size: 0.7rem;
-            color: var(--color-base-content);
-        }
-
-        .cally calendar-month::part(day) {
-            border-radius: var(--radius-field, 0.5rem);
-            font-size: 0.75rem;
-            color: var(--color-base-content);
-        }
-
-        .cally calendar-month::part(day):focus {
-            outline: none;
-        }
-
-        .cally calendar-month::part(day):hover {
+        .ampra-month-btn:hover {
             background: var(--color-base-200);
         }
 
-        .cally calendar-month::part(today) {
-            background: transparent;
-            border: none;
-            color: var(--color-base-content);
-            font-weight: 600;
-            text-decoration: underline;
-            text-underline-offset: 3px;
+        .ampra-month-btn.is-current {
+            border-color: var(--color-base-300);
         }
 
-        .cally calendar-month::part(selected) {
-            color: var(--color-primary-content);
+        .ampra-month-btn.is-in-range {
+            background: color-mix(in oklab, var(--color-primary) 16%, transparent);
+            color: var(--color-base-content);
+        }
+
+        .ampra-month-btn.is-endpoint,
+        .ampra-month-btn.is-endpoint:hover {
             background: var(--color-primary);
-            border-radius: var(--radius-field, 0.5rem);
-            text-decoration: none;
-        }
-
-        .cally calendar-month::part(range-inner) {
-            border-radius: 0;
-            background: color-mix(in oklab, var(--color-primary) 15%, transparent);
-            color: var(--color-base-content);
-        }
-
-        .cally calendar-month::part(range-start) {
-            border-start-end-radius: 0;
-            border-end-end-radius: 0;
-        }
-
-        .cally calendar-month::part(range-end) {
-            border-start-start-radius: 0;
-            border-end-start-radius: 0;
-        }
-
-        .cally calendar-month::part(range-start range-end) {
-            border-radius: var(--radius-field, 0.5rem);
+            color: var(--color-primary-content);
+            border-color: var(--color-primary);
+            font-weight: 700;
         }
 
         .amprah-modal-backdrop {
@@ -400,7 +346,8 @@
                                 <span class="label-text text-xs font-semibold">{{ $field['label'] }}</span>
                                 @if (count($options) > 0)
                                     <span class="text-[10px] text-base-content/50">Ketik baru atau pilih
-                                        ({{ count($options) }} tersimpan)</span>
+                                        ({{ count($options) }} tersimpan)
+                                    </span>
                                 @endif
                             </label>
 
@@ -453,9 +400,9 @@
                         </div>
                     @endforeach
 
-                    <div class="form-control" x-data="amprahDateRangePicker($wire)">
+                    <div class="form-control" x-data="amprahMonthRangePicker($wire)">
                         <div class="flex items-center justify-between gap-2 py-1">
-                            <span class="label-text text-xs font-semibold">Rentang Tanggal / Bulan <span
+                            <span class="label-text text-xs font-semibold">Rentang Bulan <span
                                     class="text-error">*</span></span>
                             <div class="flex items-center gap-2">
                                 <span class="text-xs font-medium text-base-content/80"
@@ -465,7 +412,8 @@
                             </div>
                         </div>
 
-                        <div class="space-y-2 mt-1">
+                        <div wire:ignore
+                            class="bg-base-100 border border-base-300 rounded-box p-3 space-y-3 mt-1 select-none">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex flex-wrap gap-1.5">
                                     <button type="button" @click="applyPreset(1)"
@@ -475,32 +423,42 @@
                                     <button type="button" @click="applyPresetYear()"
                                         class="btn btn-xs btn-outline border-base-300">Tahun Ini</button>
                                 </div>
-                                <span class="text-[11px] text-base-content/60">Klik tanggal awal lalu tanggal
-                                    akhir</span>
+
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" @click="viewYear--"
+                                        class="btn btn-xs btn-ghost border border-base-300 px-2"
+                                        title="Tahun sebelumnya">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                d="M15.75 19.5 8.25 12l7.5-7.5" />
+                                        </svg>
+                                    </button>
+                                    <span class="text-xs font-bold min-w-12 text-center" x-text="viewYear"></span>
+                                    <button type="button" @click="viewYear++"
+                                        class="btn btn-xs btn-ghost border border-base-300 px-2"
+                                        title="Tahun berikutnya">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" fill="none"
+                                            viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                                        </svg>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div wire:ignore>
-                                <calendar-range x-ref="calendar"
-                                    class="cally bg-base-100 border border-base-300 shadow-sm rounded-box w-full"
-                                    months="2" locale="id-ID" :value="rangeValue"
-                                    x-on:change="handleRangeChange($event.target.value)">
-                                    <svg aria-label="Previous" class="size-4 text-base-content" slot="previous"
-                                        xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                                        stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="M15.75 19.5 8.25 12l7.5-7.5" />
-                                    </svg>
-                                    <svg aria-label="Next" class="size-4 text-base-content" slot="next"
-                                        xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                                        stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                                    </svg>
-                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <calendar-month></calendar-month>
-                                        <calendar-month offset="1"></calendar-month>
-                                    </div>
-                                </calendar-range>
+                            <div class="ampra-month-grid">
+                                <template x-for="m in months" :key="m.num">
+                                    <button type="button" @click="selectMonth(m.num)"
+                                        @mouseenter="hoverYm = ymFor(m.num)" @mouseleave="hoverYm = null"
+                                        :class="monthClasses(m.num)" class="ampra-month-btn" x-text="m.short">
+                                    </button>
+                                </template>
+                            </div>
+
+                            <div class="text-[11px]"
+                                :class="pickingEnd ? 'text-primary font-medium' : 'text-base-content/60'"
+                                x-text="pickingEnd ? 'Pilih bulan akhir (bisa pindah tahun dengan ‹ ›), atau klik ulang untuk 1 bulan.' : 'Klik bulan awal lalu bulan akhir (mendukung lintas tahun).'">
                             </div>
                         </div>
 
@@ -756,68 +714,160 @@
     @endif
 
     <script>
-        if (!window._callyLoaded && !customElements.get('calendar-range')) {
-            window._callyLoaded = true;
-            const callyScript = document.createElement('script');
-            callyScript.type = 'module';
-            callyScript.src = 'https://unpkg.com/cally';
-            document.head.appendChild(callyScript);
-        }
+        function amprahMonthRangePicker($wire) {
+            const now = new Date();
+            const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-        function amprahDateRangePicker($wire) {
-            const endOfMonth = (ym) => {
-                const [y, m] = (ym || '').split('-').map(Number);
-                if (!y || !m) return '';
-                const lastDay = new Date(y, m, 0).getDate();
-                return `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+            const months = [{
+                    num: 1,
+                    short: 'Jan',
+                    long: 'Januari'
+                },
+                {
+                    num: 2,
+                    short: 'Feb',
+                    long: 'Februari'
+                },
+                {
+                    num: 3,
+                    short: 'Mar',
+                    long: 'Maret'
+                },
+                {
+                    num: 4,
+                    short: 'Apr',
+                    long: 'April'
+                },
+                {
+                    num: 5,
+                    short: 'Mei',
+                    long: 'Mei'
+                },
+                {
+                    num: 6,
+                    short: 'Jun',
+                    long: 'Juni'
+                },
+                {
+                    num: 7,
+                    short: 'Jul',
+                    long: 'Juli'
+                },
+                {
+                    num: 8,
+                    short: 'Agu',
+                    long: 'Agustus'
+                },
+                {
+                    num: 9,
+                    short: 'Sep',
+                    long: 'September'
+                },
+                {
+                    num: 10,
+                    short: 'Okt',
+                    long: 'Oktober'
+                },
+                {
+                    num: 11,
+                    short: 'Nov',
+                    long: 'November'
+                },
+                {
+                    num: 12,
+                    short: 'Des',
+                    long: 'Desember'
+                },
+            ];
+
+            const formatYmLabel = (ym) => {
+                if (!ym || !ym.includes('-')) return '-';
+                const [y, m] = ym.split('-').map(Number);
+                const found = months.find((item) => item.num === m);
+                return found ? `${found.long} ${y}` : ym;
             };
 
-            const formatDateId = (iso) => {
-                if (!iso) return '-';
-                const [y, m, d] = iso.split('-').map(Number);
-                return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                });
-            };
-
-            const initialStart = ($wire.startMonth || '') ? `${$wire.startMonth}-01` : '';
-            const initialEnd = ($wire.endMonth || '') ? endOfMonth($wire.endMonth) : '';
+            const initialStart = $wire.startMonth || currentYm;
+            const initialEnd = $wire.endMonth || initialStart;
 
             return {
+                months,
+                viewYear: Number(initialStart.split('-')[0]) || now.getFullYear(),
                 rangeStart: initialStart,
                 rangeEnd: initialEnd,
-                get rangeValue() {
-                    return this.rangeStart && this.rangeEnd ? `${this.rangeStart}/${this.rangeEnd}` : '';
+                pickingEnd: false,
+                hoverYm: null,
+                ymFor(monthNum) {
+                    return `${this.viewYear}-${String(monthNum).padStart(2, '0')}`;
                 },
-                handleRangeChange(val) {
-                    if (!val || !val.includes('/')) return;
-                    const [start, end] = val.split('/');
-                    if (!start || !end) return;
+                syncToWire() {
+                    $wire.set('startMonth', this.rangeStart, false);
+                    $wire.set('endMonth', this.rangeEnd, false);
+                },
+                selectMonth(monthNum) {
+                    const clickedYm = this.ymFor(monthNum);
 
-                    this.rangeStart = start;
-                    this.rangeEnd = end;
-                    const startYm = start.slice(0, 7);
-                    const endYm = end.slice(0, 7);
-                    $wire.set('startMonth', startYm, false);
-                    $wire.set('endMonth', endYm, false);
+                    if (!this.pickingEnd) {
+                        this.rangeStart = clickedYm;
+                        this.rangeEnd = clickedYm;
+                        this.pickingEnd = true;
+                        this.syncToWire();
+                        return;
+                    }
+
+                    if (clickedYm < this.rangeStart) {
+                        this.rangeEnd = this.rangeStart;
+                        this.rangeStart = clickedYm;
+                    } else {
+                        this.rangeEnd = clickedYm;
+                    }
+
+                    this.pickingEnd = false;
+                    this.syncToWire();
                 },
                 applyPreset(monthsBack) {
-                    const now = new Date();
                     const startDate = new Date(now.getFullYear(), now.getMonth() - (monthsBack - 1), 1);
-                    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                    const toIso = (dt) =>
-                        `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-                    this.handleRangeChange(`${toIso(startDate)}/${toIso(endDate)}`);
+                    const toYm = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+                    this.rangeStart = toYm(startDate);
+                    this.rangeEnd = currentYm;
+                    this.viewYear = now.getFullYear();
+                    this.pickingEnd = false;
+                    this.syncToWire();
                 },
                 applyPresetYear() {
-                    const y = new Date().getFullYear();
-                    this.handleRangeChange(`${y}-01-01/${y}-12-31`);
+                    const y = this.viewYear || now.getFullYear();
+                    this.rangeStart = `${y}-01`;
+                    this.rangeEnd = `${y}-12`;
+                    this.pickingEnd = false;
+                    this.syncToWire();
+                },
+                activePreviewBounds() {
+                    if (this.pickingEnd && this.hoverYm) {
+                        return this.hoverYm < this.rangeStart ?
+                            [this.hoverYm, this.rangeStart] :
+                            [this.rangeStart, this.hoverYm];
+                    }
+                    return [this.rangeStart, this.rangeEnd];
+                },
+                monthClasses(monthNum) {
+                    const ym = this.ymFor(monthNum);
+                    const [start, end] = this.activePreviewBounds();
+                    const isEndpoint = ym === start || ym === end;
+                    const isInRange = start && end && ym > start && ym < end;
+                    const isCurrent = ym === currentYm;
+
+                    return {
+                        'is-endpoint': isEndpoint,
+                        'is-in-range': isInRange,
+                        'is-current': isCurrent && !isEndpoint && !isInRange,
+                    };
                 },
                 formattedRange() {
-                    if (!this.rangeStart || !this.rangeEnd) return 'Pilih rentang tanggal...';
-                    return `${formatDateId(this.rangeStart)} – ${formatDateId(this.rangeEnd)}`;
+                    if (!this.rangeStart || !this.rangeEnd) return 'Pilih rentang bulan...';
+                    if (this.rangeStart === this.rangeEnd) {
+                        return formatYmLabel(this.rangeStart);
+                    }
+                    return `${formatYmLabel(this.rangeStart)} – ${formatYmLabel(this.rangeEnd)}`;
                 },
                 monthSummary() {
                     if (!this.rangeStart || !this.rangeEnd) return '0 Bulan';
