@@ -80,6 +80,13 @@
         .cally calendar-month::part(range-start range-end) {
             border-radius: var(--radius-field, 0.5rem);
         }
+        .amprah-modal-backdrop {
+            padding: 1.5rem 1rem;
+        }
+        .amprah-modal-box {
+            max-height: calc(100vh - 4rem);
+            overflow-y: auto;
+        }
     </style>
 
     {{-- ─── Page Header ───────────────────────────────────────────────────── --}}
@@ -311,14 +318,15 @@
 
     {{-- ─── Modal Buat Amprah Baru ───────────────────────────────────────────── --}}
     @if ($showCreateModal)
-        <div class="modal modal-open bg-black/60 backdrop-blur-sm z-99999" style="z-index: 99999;">
-            <div class="modal-box max-w-2xl border border-base-300 shadow-2xl">
+        <div x-data="{ closing: false }" x-show="!closing"
+            class="modal modal-open amprah-modal-backdrop bg-black/60 backdrop-blur-sm z-99999" style="z-index: 99999;">
+            <div class="modal-box amprah-modal-box max-w-2xl border border-base-300 shadow-2xl">
                 <div class="flex items-center justify-between mb-4">
                     <div>
                         <h3 class="font-bold text-lg">Buat Amprah Baru</h3>
                         <p class="text-xs text-base-content/60">Hitung otomatis kelayakan per bulan dan export ke Excel</p>
                     </div>
-                    <button type="button" wire:click="$set('showCreateModal', false)"
+                    <button type="button" @click="closing = true; $wire.set('showCreateModal', false)"
                         class="btn btn-sm btn-circle btn-ghost">&times;</button>
                 </div>
 
@@ -541,7 +549,7 @@
                     </div>
 
                     <div class="modal-action mt-4">
-                        <button type="button" wire:click="$set('showCreateModal', false)"
+                        <button type="button" @click="closing = true; $wire.set('showCreateModal', false)"
                             class="btn btn-sm btn-ghost">Batal</button>
                         <button type="submit" wire:loading.attr="disabled" wire:target="generateAndSave"
                             class="btn btn-sm btn-primary text-white gap-2">
@@ -557,8 +565,9 @@
 
     {{-- ─── Modal Detail Amprah ──────────────────────────────────────────────── --}}
     @if ($showDetailModal && $this->detailAmprah)
-        <div class="modal modal-open bg-black/60 backdrop-blur-sm z-99999" style="z-index: 99999;">
-            <div class="modal-box max-w-6xl w-11/12 border border-base-300 shadow-2xl">
+        <div x-data="{ closing: false }" x-show="!closing"
+            class="modal modal-open amprah-modal-backdrop bg-black/60 backdrop-blur-sm z-99999" style="z-index: 99999;">
+            <div class="modal-box amprah-modal-box max-w-6xl w-11/12 border border-base-300 shadow-2xl">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                     <div>
                         <h3 class="font-bold text-lg">{{ $this->detailAmprah->judul }}</h3>
@@ -571,7 +580,7 @@
                             &bull; PPH: {{ rtrim(rtrim(number_format($this->detailAmprah->pajak_persen, 2, ',', '.'), '0'), ',') }}%
                         </p>
                     </div>
-                    <button type="button" wire:click="$set('showDetailModal', false)"
+                    <button type="button" @click="closing = true; $wire.set('showDetailModal', false)"
                         class="btn btn-sm btn-circle btn-ghost self-end sm:self-auto">&times;</button>
                 </div>
 
@@ -656,7 +665,7 @@
                 </div>
 
                 <div class="modal-action mt-4">
-                    <button type="button" wire:click="$set('showDetailModal', false)"
+                    <button type="button" @click="closing = true; $wire.set('showDetailModal', false)"
                         class="btn btn-sm btn-ghost">Tutup</button>
                     <a href="{{ route('amprah.export-excel', $this->detailAmprah) }}"
                         class="btn btn-sm btn-success text-white gap-1.5">
