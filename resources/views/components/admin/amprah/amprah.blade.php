@@ -121,12 +121,20 @@
     <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3 mb-6">
         <div class="flex flex-wrap items-center gap-3 shrink-0">
             <button type="button" wire:click="openCreateModal"
+                wire:loading.attr="disabled"
+                wire:target="openCreateModal"
                 class="btn btn-sm md:btn-md btn-primary text-white gap-2 shadow-sm">
-                <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24"
-                    stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                <span>Buat Ampra Baru</span>
+                <span wire:loading.remove wire:target="openCreateModal" class="flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24"
+                        stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    <span>Buat Ampra Baru</span>
+                </span>
+                <span wire:loading.flex wire:target="openCreateModal" class="items-center gap-2">
+                    <span class="loading loading-spinner loading-xs"></span>
+                    <span>Memproses...</span>
+                </span>
             </button>
         </div>
 
