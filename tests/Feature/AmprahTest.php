@@ -312,6 +312,13 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         @unlink($tempFile);
     }
 
+    // Opening create modal again should show previously saved values as selectable presets
+    $component->call('openCreateModal')
+        ->assertSee('2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah Kabupaten / Kota')
+        ->assertSee('2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah')
+        ->assertSee('5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas, Moderator, Pembawa Acara dan Panitia')
+        ->assertSee('FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112');
+
     // Delete verification
     $component->call('confirmDelete', $amprah->id)
         ->assertSet('showDeleteModal', true)

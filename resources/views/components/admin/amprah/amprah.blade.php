@@ -348,53 +348,93 @@
                         </div>
                     </div>
 
-                    <div class="form-control">
-                        <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">Kegiatan</span>
-                        </label>
-                        <input type="text" wire:model="kegiatan"
-                            placeholder="Contoh: 2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah..."
-                            class="input input-bordered input-sm w-full" />
-                        @error('kegiatan')
-                            <span class="text-error text-xs mt-1">{{ $message }}</span>
-                        @enderror
-                    </div>
+                    @php
+                        $comboFields = [
+                            [
+                                'model' => 'kegiatan',
+                                'label' => 'Kegiatan',
+                                'placeholder' => 'Pilih atau ketik kegiatan baru...',
+                            ],
+                            [
+                                'model' => 'subKegiatan',
+                                'label' => 'Sub Kegiatan',
+                                'placeholder' => 'Pilih atau ketik sub kegiatan baru...',
+                            ],
+                            [
+                                'model' => 'noRekeningBelanja',
+                                'label' => 'No. Rekening Belanja',
+                                'placeholder' => 'Pilih atau ketik no rekening belanja baru...',
+                            ],
+                            [
+                                'model' => 'acara',
+                                'label' => 'Acara',
+                                'placeholder' => 'Pilih atau ketik acara baru...',
+                            ],
+                        ];
+                    @endphp
 
-                    <div class="form-control">
-                        <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">Sub Kegiatan</span>
-                        </label>
-                        <input type="text" wire:model="subKegiatan"
-                            placeholder="Contoh: 2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah"
-                            class="input input-bordered input-sm w-full" />
-                        @error('subKegiatan')
-                            <span class="text-error text-xs mt-1">{{ $message }}</span>
-                        @enderror
-                    </div>
+                    @foreach ($comboFields as $field)
+                        @php $options = $this->metadataPresets[$field['model']] ?? []; @endphp
+                        <div class="form-control relative"
+                            x-data="amprahCombobox($wire, '{{ $field['model'] }}', @js($options))"
+                            @click.outside="open = false">
+                            <label class="label py-1 flex items-center justify-between">
+                                <span class="label-text text-xs font-semibold">{{ $field['label'] }}</span>
+                                @if (count($options) > 0)
+                                    <span class="text-[10px] text-base-content/50">Ketik baru atau pilih ({{ count($options) }} tersimpan)</span>
+                                @endif
+                            </label>
 
-                    <div class="form-control">
-                        <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">No. Rekening Belanja</span>
-                        </label>
-                        <input type="text" wire:model="noRekeningBelanja"
-                            placeholder="Contoh: 5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas..."
-                            class="input input-bordered input-sm w-full" />
-                        @error('noRekeningBelanja')
-                            <span class="text-error text-xs mt-1">{{ $message }}</span>
-                        @enderror
-                    </div>
+                            <div class="relative flex items-center">
+                                <input type="text"
+                                    x-model="query"
+                                    @focus="onFocus()"
+                                    @input="onInput()"
+                                    @keydown.escape="open = false"
+                                    placeholder="{{ $field['placeholder'] }}"
+                                    class="input input-bordered input-sm w-full {{ count($options) > 0 ? 'pr-14' : 'pr-8' }}" />
 
-                    <div class="form-control">
-                        <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">Acara</span>
-                        </label>
-                        <input type="text" wire:model="acara"
-                            placeholder="Contoh: FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112"
-                            class="input input-bordered input-sm w-full" />
-                        @error('acara')
-                            <span class="text-error text-xs mt-1">{{ $message }}</span>
-                        @enderror
-                    </div>
+                                <div class="absolute right-1.5 flex items-center gap-0.5">
+                                    <button type="button" x-show="query !== ''" @click="clearValue()"
+                                        class="btn btn-ghost btn-xs px-1 text-base-content/50 hover:text-error"
+                                        title="Hapus teks">&times;</button>
+                                    @if (count($options) > 0)
+                                        <button type="button" @click="toggleDropdown()"
+                                            class="btn btn-ghost btn-xs px-1 text-base-content/60"
+                                            title="Pilih dari daftar tersimpan">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5 transition-transform"
+                                                :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24"
+                                                stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                            </svg>
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
+
+                            @if (count($options) > 0)
+                                <div x-show="open" x-transition x-cloak
+                                    class="absolute left-0 right-0 top-full mt-1 z-50 bg-base-100 border border-base-300 rounded-box shadow-xl max-h-44 overflow-y-auto">
+                                    <template x-if="filteredOptions().length === 0">
+                                        <div class="px-3 py-2 text-xs text-base-content/60 italic">
+                                            Tidak ada di riwayat — nilai ini akan disimpan sebagai input baru.
+                                        </div>
+                                    </template>
+                                    <template x-for="(opt, idx) in filteredOptions()" :key="idx">
+                                        <button type="button" @click="selectOption(opt)"
+                                            class="w-full text-left px-3 py-2 text-xs hover:bg-base-200 transition-colors border-b border-base-200/60 last:border-b-0 flex items-center justify-between gap-2"
+                                            :class="query === opt ? 'bg-primary/10 font-semibold text-primary' : ''">
+                                            <span class="whitespace-normal break-words" x-text="opt"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            @endif
+
+                            @error($field['model'])
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
+                        </div>
+                    @endforeach
 
                     <div class="form-control" x-data="amprahDateRangePicker($wire)">
                         <div class="flex items-center justify-between gap-2 py-1">
@@ -773,6 +813,53 @@
                     this.displayValue = formatted;
                     e.target.value = formatted;
                     $wire.set('hargaSatuan', digits ? Number(digits) : '', false);
+                },
+            };
+        }
+
+        function amprahCombobox($wire, prop, options) {
+            return {
+                open: false,
+                filterOnType: false,
+                query: $wire[prop] || '',
+                options: Array.isArray(options) ? options : [],
+                onFocus() {
+                    this.filterOnType = false;
+                    if (this.options.length > 0) {
+                        this.open = true;
+                    }
+                },
+                onInput() {
+                    this.filterOnType = true;
+                    $wire.set(prop, this.query, false);
+                    if (this.options.length > 0) {
+                        this.open = true;
+                    }
+                },
+                toggleDropdown() {
+                    this.filterOnType = false;
+                    this.open = !this.open;
+                },
+                selectOption(val) {
+                    this.query = val;
+                    this.filterOnType = false;
+                    $wire.set(prop, val, false);
+                    this.open = false;
+                },
+                clearValue() {
+                    this.query = '';
+                    this.filterOnType = false;
+                    $wire.set(prop, '', false);
+                    if (this.options.length > 0) {
+                        this.open = true;
+                    }
+                },
+                filteredOptions() {
+                    if (!this.filterOnType || !this.query.trim()) {
+                        return this.options;
+                    }
+                    const term = this.query.trim().toLowerCase();
+                    return this.options.filter((item) => item.toLowerCase().includes(term));
                 },
             };
         }

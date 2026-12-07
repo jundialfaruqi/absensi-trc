@@ -109,6 +109,45 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
     }
 
     #[Computed]
+    public function metadataPresets(): array
+    {
+        $user = Auth::user();
+        $isSuperAdmin = $this->isSuperAdminOrDev();
+        $userOpdId = $user?->opd()?->id;
+
+        $baseQuery = Amprah::query()
+            ->when(! $isSuperAdmin, function ($q) use ($userOpdId) {
+                if ($userOpdId) {
+                    $q->where('opd_id', $userOpdId);
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+            });
+
+        $fields = [
+            'kegiatan' => 'kegiatan',
+            'subKegiatan' => 'sub_kegiatan',
+            'noRekeningBelanja' => 'no_rekening_belanja',
+            'acara' => 'acara',
+        ];
+
+        $presets = [];
+        foreach ($fields as $prop => $column) {
+            $presets[$prop] = (clone $baseQuery)
+                ->whereNotNull($column)
+                ->where($column, '!=', '')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->pluck($column)
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        return $presets;
+    }
+
+    #[Computed]
     public function amprahs()
     {
         $user = Auth::user();
@@ -229,7 +268,7 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
 
         $this->showCreateModal = false;
         $this->resetPage();
-        unset($this->amprahs);
+        unset($this->amprahs, $this->metadataPresets);
 
         $this->dispatch('toast', type: 'success', title: 'Berhasil', message: 'Data amprah berhasil dibuat dan file Excel sedang diunduh.');
         $this->dispatch('amprah-generated', url: route('amprah.export-excel', $amprah));
@@ -275,7 +314,7 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
         $this->showDeleteModal = false;
         $this->deleteId = null;
         $this->deleteJudul = '';
-        unset($this->amprahs);
+        unset($this->amprahs, $this->metadataPresets);
 
         $this->dispatch('toast', type: 'success', title: 'Terhapus', message: 'Data amprah berhasil dihapus.');
     }
