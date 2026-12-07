@@ -323,29 +323,16 @@
                 </div>
 
                 <form wire:submit.prevent="generateAndSave" class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="form-control">
-                            <label class="label py-1">
-                                <span class="label-text text-xs font-semibold">Judul Amprah (Opsional)</span>
-                            </label>
-                            <input type="text" wire:model="judul"
-                                placeholder="AMPRA HONORARIUM NARASUMBER"
-                                class="input input-bordered input-sm w-full" />
-                            @error('judul')
-                                <span class="text-error text-xs mt-1">{{ $message }}</span>
-                            @enderror
-                        </div>
-                        <div class="form-control">
-                            <label class="label py-1">
-                                <span class="label-text text-xs font-semibold">Bulan (Header Excel)</span>
-                            </label>
-                            <input type="text" wire:model="bulanLabel"
-                                placeholder="Contoh: MEI atau JANUARI - MARET"
-                                class="input input-bordered input-sm w-full uppercase" />
-                            @error('bulanLabel')
-                                <span class="text-error text-xs mt-1">{{ $message }}</span>
-                            @enderror
-                        </div>
+                    <div class="form-control">
+                        <label class="label py-1">
+                            <span class="label-text text-xs font-semibold">Judul Amprah (Opsional)</span>
+                        </label>
+                        <input type="text" wire:model="judul"
+                            placeholder="AMPRA HONORARIUM NARASUMBER"
+                            class="input input-bordered input-sm w-full" />
+                        @error('judul')
+                            <span class="text-error text-xs mt-1">{{ $message }}</span>
+                        @enderror
                     </div>
 
                     @php
@@ -588,7 +575,7 @@
                         class="btn btn-sm btn-circle btn-ghost self-end sm:self-auto">&times;</button>
                 </div>
 
-                @if ($this->detailAmprah->kegiatan || $this->detailAmprah->sub_kegiatan || $this->detailAmprah->no_rekening_belanja || $this->detailAmprah->acara || $this->detailAmprah->bulan_label)
+                @if ($this->detailAmprah->kegiatan || $this->detailAmprah->sub_kegiatan || $this->detailAmprah->no_rekening_belanja || $this->detailAmprah->acara)
                     <div class="bg-base-200/50 border border-base-200 rounded-xl p-3 mb-4 text-xs space-y-1">
                         @if ($this->detailAmprah->kegiatan)
                             <div><span class="font-semibold text-base-content/70 inline-block w-40">KEGIATAN</span>: {{ $this->detailAmprah->kegiatan }}</div>
@@ -601,9 +588,6 @@
                         @endif
                         @if ($this->detailAmprah->acara)
                             <div><span class="font-semibold text-base-content/70 inline-block w-40">ACARA</span>: {{ $this->detailAmprah->acara }}</div>
-                        @endif
-                        @if ($this->detailAmprah->bulan_label)
-                            <div><span class="font-semibold text-base-content/70 inline-block w-40">BULAN</span>: {{ $this->detailAmprah->bulan_label }}</div>
                         @endif
                     </div>
                 @endif
