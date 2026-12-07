@@ -295,32 +295,34 @@ $watch('importId', value => listen())">
                     </div>
                     <div>
                         <h3 class="font-bold text-xl leading-tight">Data Sudah Ada!</h3>
-                        <p class="text-[10px] uppercase font-black opacity-40 tracking-widest">Konfirmasi Penghapusan
+                        <p class="text-[10px] uppercase font-black opacity-40 tracking-widest">Konfirmasi Pembaruan
+                            Jadwal
                         </p>
                     </div>
                 </div>
 
                 <div class="py-4 space-y-4">
                     <p class="text-sm leading-relaxed">
-                        Sistem mendeteksi bahwa sudah ada data <span class="font-bold">Jadwal</span> dan <span
-                            class="font-bold">Absensi</span> untuk periode <span
+                        Sistem mendeteksi bahwa <span class="font-bold">{{ $affectedPersonnelCount }} personel</span>
+                        dalam file Excel sudah memiliki data <span class="font-bold">Jadwal</span> pada periode <span
                             class="badge badge-neutral font-bold">{{ \Carbon\Carbon::create()->month((int) $month)->translatedFormat('F') }}
                             {{ $year }}</span>.
                     </p>
-                    <div class="alert alert-error bg-error/5 text-[11px] py-3 rounded-xl border-error/20">
+                    <div class="alert alert-warning bg-warning/10 text-[11px] py-3 rounded-xl border-warning/30">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                            class="stroke-error shrink-0 w-6 h-6">
+                            class="stroke-warning shrink-0 w-6 h-6">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                         </svg>
                         <span class="font-medium">Melanjutkan proses ini akan <span
-                                class="underline font-bold">MENGHAPUS
-                                PERMANEN</span> seluruh data Jadwal, Absensi, dan <span
-                                class="font-bold uppercase">FILE
-                                FOTO ABSENSI</span> pada periode tersebut.</span>
+                                class="underline font-bold">mereset &amp; memperbarui</span> jadwal serta data absensi
+                            default (yang belum terisi absen) <span class="font-bold">khusus untuk
+                                {{ $affectedPersonnelCount }} personel dalam file ini</span>. Jadwal personel lain
+                            maupun data absensi yang sudah terisi tidak akan terhapus.</span>
                     </div>
                     <div class="text-center">
-                        <p class="text-[11px] text-base-content/50 italic">Tindakan ini tidak dapat dibatalkan.</p>
+                        <p class="text-[11px] text-base-content/50 italic">Pastikan isi file Excel sudah sesuai sebelum
+                            melanjutkan.</p>
                     </div>
                 </div>
 
@@ -330,7 +332,7 @@ $watch('importId', value => listen())">
                     <button type="button" wire:click="confirmImport" class="btn btn-error text-white">
                         <span wire:loading wire:target="confirmImport"
                             class="loading loading-spinner loading-xs"></span>
-                        <span wire:loading.remove wire:target="confirmImport">Ya, Bersihkan & Import</span>
+                        <span wire:loading.remove wire:target="confirmImport">Ya, Perbarui Jadwal Ini</span>
                     </button>
                 </div>
             </div>

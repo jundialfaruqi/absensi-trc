@@ -21,6 +21,7 @@ use Maatwebsite\Excel\Events\AfterImport;
 use Maatwebsite\Excel\Events\BeforeImport;
 use Maatwebsite\Excel\Events\ImportFailed;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 
 class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithEvents, WithStartRow
 {
@@ -38,15 +39,22 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
 
     protected $importId;
 
-    public function __construct($month = null, $year = null, $opdId = null, $shouldReset = false, $importId = null)
+    protected ?array $personnelIds = null;
+
+    protected bool $hasReset = false;
+
+    public function __construct($month = null, $year = null, $opdId = null, $shouldReset = false, $importId = null, ?array $personnelIds = null)
     {
         $this->month = $month ?: date('m');
         $this->year = $year ?: date('Y');
         $this->opdId = $opdId;
-        $this->shouldReset = $shouldReset;
+        $this->shouldReset = (bool) $shouldReset;
         $this->importId = $importId;
+        $this->personnelIds = $personnelIds !== null
+            ? array_values(array_unique(array_map('intval', array_filter($personnelIds, fn ($id) => (int) $id > 0))))
+            : null;
 
-        if ($this->shouldReset) {
+        if ($this->shouldReset && $this->personnelIds !== null) {
             $this->resetExistingData();
         }
 
@@ -56,16 +64,86 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
         });
     }
 
-    protected function resetExistingData()
+    /**
+     * Extract unique numeric personnel IDs and total data rows across all sheets in the Excel/CSV file.
+     *
+     * @return array{personnel_ids: array<int>, total_rows: int}
+     */
+    public static function extractMetadataFromFile(string $filePath): array
     {
-        // Hapus permanen absensi default (belum terisi) agar tidak memenuhi kotak sampah
+        $reader = IOFactory::createReaderForFile($filePath);
+        $reader->setReadDataOnly(true);
+        $reader->setReadFilter(new class implements IReadFilter
+        {
+            public function readCell($columnAddress, $row, $worksheetName = ''): bool
+            {
+                return $columnAddress === 'A' && $row >= 7;
+            }
+        });
+
+        $spreadsheet = $reader->load($filePath);
+        $personnelIds = [];
+        $totalRows = 0;
+
+        foreach ($spreadsheet->getSheetNames() as $sheetIndex => $sheetName) {
+            $sheet = $spreadsheet->getSheet($sheetIndex);
+            $highestRow = $sheet->getHighestRow();
+
+            for ($row = 7; $row <= $highestRow; $row++) {
+                $cellValue = trim((string) $sheet->getCell("A{$row}")->getValue());
+
+                if (stripos($cellValue, 'DAFTAR REFERENSI') !== false) {
+                    break;
+                }
+
+                if ($cellValue !== '') {
+                    $totalRows++;
+
+                    if (is_numeric($cellValue) && (int) $cellValue > 0) {
+                        $personnelIds[] = (int) $cellValue;
+                    }
+                }
+            }
+        }
+
+        return [
+            'personnel_ids' => array_values(array_unique($personnelIds)),
+            'total_rows' => $totalRows,
+        ];
+    }
+
+    /**
+     * Extract unique personnel IDs listed in the uploaded Excel/CSV file.
+     *
+     * @return array<int>
+     */
+    public static function extractPersonnelIdsFromFile(string $filePath): array
+    {
+        return self::extractMetadataFromFile($filePath)['personnel_ids'];
+    }
+
+    protected function resetExistingData(): void
+    {
+        if ($this->hasReset || empty($this->personnelIds)) {
+            return;
+        }
+
+        $this->hasReset = true;
+
+        $personnelFilter = function ($q) {
+            $q->whereIn('id', $this->personnelIds)
+                ->where('attendance_type', '!=', 'FLEXIBLE');
+
+            if ($this->opdId) {
+                $q->where('opd_id', $this->opdId);
+            }
+        };
+
+        // Hapus permanen absensi default (belum terisi) khusus untuk personel dalam file agar tidak memenuhi kotak sampah
         $defaultAbsensis = Absensi::whereYear('tanggal', $this->year)
             ->whereMonth('tanggal', $this->month)
-            ->whereHas('personnel', function ($q) {
-                if ($this->opdId) {
-                    $q->where('opd_id', $this->opdId);
-                }
-            })
+            ->whereIn('personnel_id', $this->personnelIds)
+            ->whereHas('personnel', $personnelFilter)
             ->whereNull('jam_masuk')
             ->whereNull('jam_pulang')
             ->whereNull('foto_masuk')
@@ -76,14 +154,11 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
             $absensi->forceDelete();
         }
 
-        // Delete existing schedules (hanya jadwal yang absensinya default/sudah di-soft-delete)
+        // Delete existing schedules khusus untuk personel dalam file (hanya jadwal yang absensinya default/sudah di-soft-delete)
         Jadwal::whereYear('tanggal', $this->year)
             ->whereMonth('tanggal', $this->month)
-            ->whereHas('personnel', function ($q) {
-                if ($this->opdId) {
-                    $q->where('opd_id', $this->opdId);
-                }
-            })
+            ->whereIn('personnel_id', $this->personnelIds)
+            ->whereHas('personnel', $personnelFilter)
             ->whereDoesntHave('absensis', function ($q) {
                 $q->where(function ($q2) {
                     $q2->whereNotNull('jam_masuk')
@@ -168,6 +243,14 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
                 if ($shiftValue !== '') {
                     $tanggal = Carbon::create($this->year, $this->month, $day)->format('Y-m-d');
 
+                    // Skip jika absensi sudah terisi (bukan default)
+                    $existingAbsensi = Absensi::where('personnel_id', $personnel->id)
+                        ->whereDate('tanggal', $tanggal)
+                        ->first();
+                    if ($existingAbsensi && ($existingAbsensi->jam_masuk || $existingAbsensi->jam_pulang || $existingAbsensi->foto_masuk || $existingAbsensi->foto_pulang)) {
+                        continue;
+                    }
+
                     $shiftId = $this->lookupShiftId($shiftValue);
                     $sObj = $shiftId ? Shift::find($shiftId) : null;
 
@@ -175,77 +258,47 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
                         $status = $sObj->type === 'off' ? ($sObj->keterangan ?? 'OFF') : 'SHIFT';
                         $absensiStatus = $sObj->type === 'off' ? ($sObj->keterangan ?? 'OFF') : 'ALPA';
 
-                        // Skip jika absensi sudah terisi (bukan default)
-                        $existingAbsensi = Absensi::where('personnel_id', $personnel->id)->where('tanggal', $tanggal)->first();
-                        if ($existingAbsensi && ($existingAbsensi->jam_masuk || $existingAbsensi->jam_pulang || $existingAbsensi->foto_masuk || $existingAbsensi->foto_pulang)) {
-                            continue;
-                        }
-
-                        $jadwal = Jadwal::updateOrCreate(
-                            [
-                                'personnel_id' => $personnel->id,
-                                'tanggal' => $tanggal,
-                            ],
-                            [
-                                'shift_id' => $shiftId,
-                                'status' => $status,
-                                'is_manual' => false,
-                            ]
-                        );
-
-                        // CREATE/UPDATE ABSENSI
-                        Absensi::updateOrCreate(
-                            [
-                                'personnel_id' => $personnel->id,
-                                'tanggal' => $tanggal,
-                            ],
-                            [
-                                'jadwal_id' => $jadwal->id,
-                                'status' => $absensiStatus,
-                                'status_masuk' => $absensiStatus,
-                                'status_pulang' => $absensiStatus,
-                            ]
-                        );
+                        $this->upsertScheduleAndAbsensi($personnel->id, $tanggal, $shiftId, $status, $absensiStatus);
+                    } elseif (strtoupper($shiftValue) === 'LIBUR') {
+                        $this->upsertScheduleAndAbsensi($personnel->id, $tanggal, null, 'LIBUR', 'LIBUR');
                     } else {
-                        // Fallback logic for literal "LIBUR" if no shift matches
-                        if (strtoupper($shiftValue) === 'LIBUR') {
-                            // Skip jika absensi sudah terisi (bukan default)
-                            $existingAbsensi = Absensi::where('personnel_id', $personnel->id)->where('tanggal', $tanggal)->first();
-                            if ($existingAbsensi && ($existingAbsensi->jam_masuk || $existingAbsensi->jam_pulang || $existingAbsensi->foto_masuk || $existingAbsensi->foto_pulang)) {
-                                continue;
-                            }
-
-                            $jadwal = Jadwal::updateOrCreate(
-                                [
-                                    'personnel_id' => $personnel->id,
-                                    'tanggal' => $tanggal,
-                                ],
-                                [
-                                    'shift_id' => null,
-                                    'status' => 'LIBUR',
-                                    'is_manual' => false,
-                                ]
-                            );
-
-                            Absensi::updateOrCreate(
-                                [
-                                    'personnel_id' => $personnel->id,
-                                    'tanggal' => $tanggal,
-                                ],
-                                [
-                                    'jadwal_id' => $jadwal->id,
-                                    'status' => 'LIBUR',
-                                    'status_masuk' => 'LIBUR',
-                                    'status_pulang' => 'LIBUR',
-                                ]
-                            );
-                        } else {
-                            Log::warning("JadwalImport: Data '{$shiftValue}' tidak dikenali sebagai Shift atau Status (Personnel {$personnel->name}, Day {$day}).");
-                        }
+                        Log::warning("JadwalImport: Data '{$shiftValue}' tidak dikenali sebagai Shift atau Status (Personnel {$personnel->name}, Day {$day}).");
                     }
                 }
             }
         }
+    }
+
+    protected function upsertScheduleAndAbsensi(int $personnelId, string $tanggal, ?int $shiftId, string $status, string $absensiStatus): void
+    {
+        $jadwal = Jadwal::where('personnel_id', $personnelId)
+            ->whereDate('tanggal', $tanggal)
+            ->first() ?? new Jadwal([
+                'personnel_id' => $personnelId,
+                'tanggal' => $tanggal,
+            ]);
+
+        $jadwal->fill([
+            'shift_id' => $shiftId,
+            'status' => $status,
+            'is_manual' => false,
+        ]);
+        $jadwal->save();
+
+        $absensi = Absensi::where('personnel_id', $personnelId)
+            ->whereDate('tanggal', $tanggal)
+            ->first() ?? new Absensi([
+                'personnel_id' => $personnelId,
+                'tanggal' => $tanggal,
+            ]);
+
+        $absensi->fill([
+            'jadwal_id' => $jadwal->id,
+            'status' => $absensiStatus,
+            'status_masuk' => $absensiStatus,
+            'status_pulang' => $absensiStatus,
+        ]);
+        $absensi->save();
     }
 
     protected function lookupShiftId($value)
@@ -294,23 +347,16 @@ class JadwalImport implements ShouldQueue, ToCollection, WithChunkReading, WithE
     {
         return [
             BeforeImport::class => function (BeforeImport $event) {
+                $filePath = (fn () => $this->currentFile->getLocalPath())->call($event->getReader());
+                $metadata = self::extractMetadataFromFile($filePath);
+
+                if ($this->shouldReset && ! $this->hasReset) {
+                    $this->personnelIds = $metadata['personnel_ids'];
+                    $this->resetExistingData();
+                }
+
                 if ($this->importId) {
-                    $filePath = (fn () => $this->currentFile->getLocalPath())->call($event->getReader());
-                    $spreadsheet = IOFactory::load($filePath);
-                    $totalDataRows = 0;
-                    foreach ($spreadsheet->getSheetNames() as $sheetIndex => $sheetName) {
-                        $sheet = $spreadsheet->getSheet($sheetIndex);
-                        $highestRow = $sheet->getHighestRow();
-                        for ($row = 7; $row <= $highestRow; $row++) {
-                            $cellValue = trim((string) $sheet->getCell("A$row")->getValue());
-                            if (stripos($cellValue, 'DAFTAR REFERENSI') !== false) {
-                                break;
-                            }
-                            if ($cellValue !== '') {
-                                $totalDataRows++;
-                            }
-                        }
-                    }
+                    $totalDataRows = $metadata['total_rows'];
 
                     Cache::put("import_total_{$this->importId}", $totalDataRows, 3600);
                     Cache::put("import_processed_{$this->importId}", 0, 3600);

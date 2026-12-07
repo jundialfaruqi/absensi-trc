@@ -35,6 +35,8 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
 
     public $detectedSheets = null;
 
+    public $affectedPersonnelCount = 0;
+
     public $showConfirmModal = false;
 
     public $importId;
@@ -73,6 +75,7 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
         $this->detectedYear = null;
         $this->detectedDays = null;
         $this->detectedSheets = null;
+        $this->affectedPersonnelCount = 0;
 
         if ($this->file) {
             try {
@@ -233,32 +236,70 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
         }
 
         $opdId = Auth::user()->hasRole('super-admin') ? null : Auth::user()->opd()?->id;
+        $personnelIds = $this->extractPersonnelIdsFromUploadedFile();
 
-        // Check if data already exists
-        $exists = Jadwal::whereYear('tanggal', $this->year)
-            ->whereMonth('tanggal', $this->month)
-            ->whereHas('personnel', function ($q) use ($opdId) {
-                if ($opdId) {
-                    $q->where('opd_id', $opdId);
-                }
-            })
-            ->exists();
+        if ($personnelIds === null) {
+            return;
+        }
 
-        if ($exists) {
+        // Check if data already exists specifically for personnel listed in the uploaded file
+        $affectedPersonnelCount = empty($personnelIds)
+            ? 0
+            : Jadwal::whereYear('tanggal', $this->year)
+                ->whereMonth('tanggal', $this->month)
+                ->whereIn('personnel_id', $personnelIds)
+                ->whereHas('personnel', function ($q) use ($opdId) {
+                    $q->where('attendance_type', '!=', 'FLEXIBLE');
+
+                    if ($opdId) {
+                        $q->where('opd_id', $opdId);
+                    }
+                })
+                ->distinct('personnel_id')
+                ->count('personnel_id');
+
+        if ($affectedPersonnelCount > 0) {
+            $this->affectedPersonnelCount = $affectedPersonnelCount;
             $this->showConfirmModal = true;
 
             return;
         }
 
-        $this->executeImport(false);
+        $this->executeImport(false, $personnelIds);
     }
 
     public function confirmImport()
     {
-        $this->executeImport(true);
+        $personnelIds = $this->extractPersonnelIdsFromUploadedFile();
+
+        if ($personnelIds === null) {
+            $this->showConfirmModal = false;
+
+            return;
+        }
+
+        $this->executeImport(true, $personnelIds);
     }
 
-    protected function executeImport($shouldReset)
+    /**
+     * @return array<int>|null Null when the uploaded file cannot be parsed.
+     */
+    protected function extractPersonnelIdsFromUploadedFile(): ?array
+    {
+        if (! $this->file) {
+            return [];
+        }
+
+        try {
+            return JadwalImport::extractPersonnelIdsFromFile($this->file->getRealPath());
+        } catch (Throwable $e) {
+            $this->addError('file', 'File tidak dapat dibaca atau rusak: '.$e->getMessage());
+
+            return null;
+        }
+    }
+
+    protected function executeImport($shouldReset, array $personnelIds = [])
     {
         $opdId = Auth::user()->hasRole('super-admin') ? null : Auth::user()->opd()?->id;
 
@@ -274,7 +315,7 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
                 'percentage' => 0,
             ], 3600);
 
-            Excel::queueImport(new JadwalImport($this->month, $this->year, $opdId, $shouldReset, $importId), $path);
+            Excel::queueImport(new JadwalImport($this->month, $this->year, $opdId, $shouldReset, $importId, $personnelIds), $path);
 
             $this->importId = $importId;
             $this->progress = [
@@ -284,6 +325,7 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
                 'percentage' => 0,
             ];
 
+            $this->affectedPersonnelCount = 0;
             $this->showConfirmModal = false;
             $this->dispatch('toast', type: 'info', title: 'Impor Dimulai', message: 'Proses impor sedang berjalan di latar belakang.');
         } catch (Exception $e) {
@@ -300,7 +342,7 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
             'message' => 'Data Jadwal berhasil diimpor.',
         ]);
         $this->dispatch('toast', type: 'success', title: 'Berhasil', message: 'Data Jadwal berhasil diimpor.');
-        $this->reset(['file', 'importId', 'progress', 'detectedPeriod', 'detectedMonth', 'detectedYear', 'detectedDays', 'detectedSheets']);
+        $this->reset(['file', 'importId', 'progress', 'detectedPeriod', 'detectedMonth', 'detectedYear', 'detectedDays', 'detectedSheets', 'affectedPersonnelCount']);
         $this->showConfirmModal = false;
 
         return $this->redirectRoute('jadwal', ['month' => $this->month, 'year' => $this->year], navigate: true);
@@ -325,7 +367,7 @@ new #[Title('Import Jadwal')] #[Layout('layouts::admin.app')] class extends Comp
 
     public function resetImport()
     {
-        $this->reset(['file', 'importId', 'progress', 'detectedPeriod', 'detectedMonth', 'detectedYear', 'detectedDays', 'detectedSheets']);
+        $this->reset(['file', 'importId', 'progress', 'detectedPeriod', 'detectedMonth', 'detectedYear', 'detectedDays', 'detectedSheets', 'affectedPersonnelCount']);
         $this->showConfirmModal = false;
     }
 };
