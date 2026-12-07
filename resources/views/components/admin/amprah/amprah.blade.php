@@ -197,7 +197,7 @@
     {{-- ─── History Table ────────────────────────────────────────────────────── --}}
     <div class="card bg-base-100 shadow-sm border border-base-200 overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="table table-zebra w-full text-sm">
+            <table class="table table-zebra w-full text-sm whitespace-nowrap">
                 <thead class="bg-base-200/60 text-xs uppercase text-base-content/70">
                     <tr>
                         <th class="w-12 text-center">No</th>
@@ -488,7 +488,7 @@
                 </div>
 
                 <div class="overflow-x-auto max-h-[60vh] border border-base-200 rounded-xl">
-                    <table class="table table-xs md:table-sm w-full">
+                    <table class="table table-xs md:table-sm w-full whitespace-nowrap">
                         <thead class="bg-base-200 sticky top-0 z-10">
                             <tr>
                                 <th class="text-center">No</th>
@@ -513,7 +513,7 @@
                                     <td>{{ $item->opd_nama ?: '-' }}</td>
                                     <td class="text-center font-bold">{{ $item->bulan_count }} Bulan</td>
                                     <td>
-                                        <div class="flex flex-wrap gap-1">
+                                        <div class="flex flex-nowrap gap-1">
                                             @foreach ($item->detail_bulan ?? [] as $m)
                                                 <span
                                                     class="badge badge-xs {{ !empty($m['lolos']) ? 'badge-success text-white' : 'badge-ghost' }}">
