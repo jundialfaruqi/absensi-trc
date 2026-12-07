@@ -10,6 +10,7 @@
     <style>
         .cally {
             font-size: 0.75rem;
+            color: var(--color-base-content);
         }
         .cally::part(container) {
             user-select: none;
@@ -19,29 +20,36 @@
             direction: ltr;
         }
         .cally::part(button) {
+            color: var(--color-base-content);
+            background: var(--color-base-200);
+            border: 1px solid var(--color-base-300);
             border-radius: var(--radius-field, 0.5rem);
-            background: transparent;
-            border: none;
-            padding: 0.5rem;
+            padding: 0.4rem;
             cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
         }
         .cally::part(button):hover {
-            background: var(--color-base-200);
+            background: var(--color-base-300);
         }
         .cally calendar-month {
             width: 100%;
+            color: var(--color-base-content);
         }
         .cally calendar-month::part(th) {
             block-size: auto;
             font-weight: 500;
         }
         .cally calendar-month::part(head) {
-            opacity: 0.55;
+            opacity: 0.65;
             font-size: 0.7rem;
+            color: var(--color-base-content);
         }
         .cally calendar-month::part(day) {
             border-radius: var(--radius-field, 0.5rem);
             font-size: 0.75rem;
+            color: var(--color-base-content);
         }
         .cally calendar-month::part(day):hover {
             background: var(--color-base-200);
@@ -342,11 +350,11 @@
                                     locale="id-ID"
                                     :value="rangeValue"
                                     x-on:change="handleRangeChange($event.target.value)">
-                                    <svg aria-label="Previous" class="size-4" slot="previous" xmlns="http://www.w3.org/2000/svg"
+                                    <svg aria-label="Previous" class="size-4 text-base-content" slot="previous" xmlns="http://www.w3.org/2000/svg"
                                         fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
                                     </svg>
-                                    <svg aria-label="Next" class="size-4" slot="next" xmlns="http://www.w3.org/2000/svg"
+                                    <svg aria-label="Next" class="size-4 text-base-content" slot="next" xmlns="http://www.w3.org/2000/svg"
                                         fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
                                     </svg>
