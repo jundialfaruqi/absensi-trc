@@ -39,8 +39,6 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
 
     public string $acara = '';
 
-    public string $bulanLabel = '';
-
     public string $startMonth = '';
 
     public string $endMonth = '';
@@ -93,7 +91,6 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
         $this->acara = '';
         $this->startMonth = $now->copy()->startOfMonth()->format('Y-m');
         $this->endMonth = $now->format('Y-m');
-        $this->bulanLabel = strtoupper($now->translatedFormat('F'));
         $this->selectedOpdId = $this->isSuperAdminOrDev()
             ? ''
             : (string) (Auth::user()?->opd()?->id ?? '');
@@ -225,7 +222,6 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
             'subKegiatan' => 'nullable|string|max:500',
             'noRekeningBelanja' => 'nullable|string|max:500',
             'acara' => 'nullable|string|max:500',
-            'bulanLabel' => 'nullable|string|max:150',
             'startMonth' => 'required|date_format:Y-m',
             'endMonth' => 'required|date_format:Y-m|after_or_equal:startMonth',
             'hargaSatuan' => 'required|numeric|min:0',
@@ -262,8 +258,7 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
             kegiatan: $validated['kegiatan'] ?? null,
             subKegiatan: $validated['subKegiatan'] ?? null,
             noRekeningBelanja: $validated['noRekeningBelanja'] ?? null,
-            acara: $validated['acara'] ?? null,
-            bulanLabel: $validated['bulanLabel'] ?? null
+            acara: $validated['acara'] ?? null
         );
 
         $this->showCreateModal = false;

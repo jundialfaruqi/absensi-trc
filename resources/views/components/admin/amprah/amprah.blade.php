@@ -800,17 +800,6 @@
                     const endYm = end.slice(0, 7);
                     $wire.set('startMonth', startYm, false);
                     $wire.set('endMonth', endYm, false);
-
-                    const formatMonthUpper = (ym) => {
-                        const [y, m] = ym.split('-').map(Number);
-                        return new Date(y, m - 1, 1).toLocaleDateString('id-ID', {
-                            month: 'long'
-                        }).toUpperCase();
-                    };
-                    const autoBulan = startYm === endYm ?
-                        formatMonthUpper(startYm) :
-                        `${formatMonthUpper(startYm)} - ${formatMonthUpper(endYm)}`;
-                    $wire.set('bulanLabel', autoBulan, false);
                 },
                 applyPreset(monthsBack) {
                     const now = new Date();

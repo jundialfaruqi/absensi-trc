@@ -101,9 +101,16 @@ class AmprahService
 
         $resolvedBulanLabel = trim((string) $bulanLabel);
         if ($resolvedBulanLabel === '') {
-            $resolvedBulanLabel = $start->equalTo($end)
-                ? strtoupper($start->translatedFormat('F'))
-                : strtoupper($start->translatedFormat('F').' - '.$end->translatedFormat('F'));
+            $startId = $start->copy()->locale('id');
+            $endId = $end->copy()->locale('id');
+
+            if ($start->equalTo($end)) {
+                $resolvedBulanLabel = strtoupper($startId->translatedFormat('F'));
+            } elseif ($start->year === $end->year) {
+                $resolvedBulanLabel = strtoupper($startId->translatedFormat('F').' - '.$endId->translatedFormat('F'));
+            } else {
+                $resolvedBulanLabel = strtoupper($startId->translatedFormat('F Y').' - '.$endId->translatedFormat('F Y'));
+            }
         }
 
         return DB::transaction(function () use (
