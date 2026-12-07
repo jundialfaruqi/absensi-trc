@@ -236,7 +236,6 @@
                         <th>OPD</th>
                         <th class="text-right">Harga Satuan</th>
                         <th class="text-center">Pajak</th>
-                        <th class="text-center">Personel</th>
                         <th class="text-right">Total Bersih</th>
                         <th>Dibuat</th>
                         <th class="text-center">Aksi</th>
@@ -273,9 +272,6 @@
                                 <span class="badge badge-ghost badge-sm font-semibold">
                                     {{ rtrim(rtrim(number_format($amprah->pajak_persen, 2, ',', '.'), '0'), ',') }}%
                                 </span>
-                            </td>
-                            <td class="text-center font-semibold">
-                                {{ $amprah->total_personnels }}
                             </td>
                             <td class="text-right font-mono font-bold text-success">
                                 Rp {{ number_format($amprah->grand_total_bersih, 0, ',', '.') }}
@@ -319,7 +315,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="py-12 text-center text-base-content/50">
+                            <td colspan="8" class="py-12 text-center text-base-content/50">
                                 <div class="flex flex-col items-center gap-2">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="size-10 opacity-30" fill="none"
                                         viewBox="0 0 24 24" stroke="currentColor">
