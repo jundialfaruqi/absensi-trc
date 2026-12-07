@@ -63,12 +63,14 @@ test('amprah tab appears on dokumentasi konsumsi only when user has amprah-lihat
         ->get(route('dokumentasi-konsumsi'))
         ->assertSuccessful()
         ->assertSee(route('amprah'))
-        ->assertSee('Amprah');
+        ->assertSee('Ampra');
+
+    expect(route('amprah'))->toEndWith('/page/ampra');
 
     $this->actingAs($superAdmin)
         ->get(route('amprah'))
         ->assertSuccessful()
-        ->assertSee('Buat Amprah Baru')
+        ->assertSee('Buat Ampra Baru')
         ->assertSee('active bg-base-300 text-base-content font-medium', false);
 });
 
@@ -356,7 +358,7 @@ test('non super admin cannot download or delete amprah belonging to another OPD'
     $opdA->users()->attach($userOpdA->id);
 
     $amprahOpdB = Amprah::create([
-        'judul' => 'Amprah OPD B',
+        'judul' => 'Ampra OPD B',
         'start_month' => '2026-01-01',
         'end_month' => '2026-01-01',
         'opd_id' => $opdB->id,

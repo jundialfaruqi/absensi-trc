@@ -21,7 +21,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
 
     public function title(): string
     {
-        return 'Amprah';
+        return 'Ampra';
     }
 
     public function array(): array

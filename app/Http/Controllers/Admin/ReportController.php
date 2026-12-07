@@ -636,11 +636,11 @@ class ReportController extends Controller
         if (! $user->hasAnyRole(['super-admin', 'dev'])) {
             $userOpdId = $user->opd()?->id;
             if (! $userOpdId || (int) $amprah->opd_id !== (int) $userOpdId) {
-                abort(403, 'Anda tidak memiliki akses untuk mengunduh amprah OPD lain.');
+                abort(403, 'Anda tidak memiliki akses untuk mengunduh ampra OPD lain.');
             }
         }
 
-        $slugJudul = Str::slug($amprah->judul ?: 'amprah', '_');
+        $slugJudul = Str::slug($amprah->judul ?: 'ampra', '_');
         $filename = "{$slugJudul}_".date('Ymd_His').'.xlsx';
 
         $response = Excel::download(new AmprahExport($amprah), $filename);

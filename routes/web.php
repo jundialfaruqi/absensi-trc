@@ -132,11 +132,11 @@ Route::group([
         ->middleware('permission:lihat-dokumentasi-konsumsi')
         ->name('dokumentasi-konsumsi');
 
-    Route::livewire('/amprah', 'admin::amprah')
+    Route::livewire('/ampra', 'admin::amprah')
         ->middleware('permission:amprah-lihat')
         ->name('amprah');
 
-    Route::get('/amprah/{amprah}/export-excel', [ReportController::class, 'exportAmprahExcel'])
+    Route::get('/ampra/{amprah}/export-excel', [ReportController::class, 'exportAmprahExcel'])
         ->middleware('permission:amprah-lihat')
         ->name('amprah.export-excel');
 

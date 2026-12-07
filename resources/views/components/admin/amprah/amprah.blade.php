@@ -117,8 +117,8 @@
     {{-- ─── Page Header ───────────────────────────────────────────────────── --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between mb-6">
         <div>
-            <h1 class="text-xl font-black uppercase">Amprah</h1>
-            <p class="text-sm text-base-content/60 mt-1">Perhitungan &amp; Generate Data Amprah Kehadiran Personil</p>
+            <h1 class="text-xl font-black uppercase">Ampra</h1>
+            <p class="text-sm text-base-content/60 mt-1">Perhitungan &amp; Generate Data Ampra Kehadiran Personil</p>
         </div>
         <div class="text-sm breadcrumbs text-base-content/60 hidden md:block">
             <ul>
@@ -127,7 +127,7 @@
                 @can('lihat-dokumentasi-konsumsi')
                     <li><a href="{{ route('dokumentasi-konsumsi') }}" wire:navigate>Dokumentasi Konsumsi</a></li>
                 @endcan
-                <li><span class="text-base-content font-bold">Amprah</span></li>
+                <li><span class="text-base-content font-bold">Ampra</span></li>
             </ul>
         </div>
     </div>
@@ -166,7 +166,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round"
                         d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
                 </svg>
-                <span>Amprah</span>
+                <span>Ampra</span>
             </a>
         </nav>
     </div>
@@ -180,7 +180,7 @@
                     stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                 </svg>
-                <span>Buat Amprah Baru</span>
+                <span>Buat Ampra Baru</span>
             </button>
         </div>
 
@@ -208,7 +208,7 @@
             @endif
 
             <div class="relative w-full sm:flex-1 sm:min-w-64 lg:max-w-sm">
-                <input type="text" placeholder="Cari judul amprah..." wire:model.live.debounce.300ms="search"
+                <input type="text" placeholder="Cari judul ampra..." wire:model.live.debounce.300ms="search"
                     class="input input-bordered input-sm md:input-md w-full pl-9 pr-8 bg-base-100" />
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
                     <svg class="w-4 h-4 text-base-content/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -326,8 +326,8 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                                             d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
                                     </svg>
-                                    <span class="font-medium">Belum ada data amprah yang dibuat.</span>
-                                    <span class="text-xs">Klik tombol <b>Buat Amprah Baru</b> untuk menghitung dan
+                                    <span class="font-medium">Belum ada data ampra yang dibuat.</span>
+                                    <span class="text-xs">Klik tombol <b>Buat Ampra Baru</b> untuk menghitung dan
                                         menghasilkan file Excel.</span>
                                 </div>
                             </td>
@@ -352,7 +352,7 @@
             <div class="modal-box amprah-modal-box max-w-2xl border border-base-300 shadow-2xl">
                 <div class="flex items-center justify-between mb-4">
                     <div>
-                        <h3 class="font-bold text-lg">Buat Amprah Baru</h3>
+                        <h3 class="font-bold text-lg">Buat Ampra Baru</h3>
                         <p class="text-xs text-base-content/60">Hitung otomatis kelayakan per bulan dan export ke Excel
                         </p>
                     </div>
@@ -363,7 +363,7 @@
                 <form wire:submit.prevent="generateAndSave" class="space-y-4">
                     <div class="form-control">
                         <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">Judul Amprah (Opsional)</span>
+                            <span class="label-text text-xs font-semibold">Judul Ampra (Opsional)</span>
                         </label>
                         <input type="text" wire:model="judul" placeholder="AMPRA HONORARIUM NARASUMBER"
                             class="input input-bordered input-sm w-full" />
@@ -592,7 +592,7 @@
                             class="btn btn-sm btn-primary text-white gap-2">
                             <span wire:loading wire:target="generateAndSave"
                                 class="loading loading-spinner loading-xs"></span>
-                            <span>Simpan &amp; Generate Amprah</span>
+                            <span>Simpan &amp; Generate Ampra</span>
                         </button>
                     </div>
                 </form>
@@ -699,7 +699,7 @@
                             @empty
                                 <tr>
                                     <td colspan="11" class="py-8 text-center text-base-content/50">
-                                        Tidak ada personil dengan jumlah amprah lebih dari Rp 0.
+                                        Tidak ada personil dengan jumlah ampra lebih dari Rp 0.
                                     </td>
                                 </tr>
                             @endforelse
@@ -743,7 +743,7 @@
     @if ($showDeleteModal)
         <div class="modal modal-open bg-black/60 backdrop-blur-sm z-99999" style="z-index: 99999;">
             <div class="modal-box max-w-md border border-error/20 shadow-2xl">
-                <h3 class="font-bold text-lg text-error">Hapus Data Amprah?</h3>
+                <h3 class="font-bold text-lg text-error">Hapus Data Ampra?</h3>
                 <p class="py-3 text-sm">
                     Apakah Anda yakin ingin menghapus <b>{{ $deleteJudul }}</b>? Data yang dihapus tidak dapat
                     dikembalikan.

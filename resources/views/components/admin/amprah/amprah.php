@@ -11,7 +11,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
+new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
 {
     use WithPagination;
 
@@ -265,7 +265,7 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
         $this->resetPage();
         unset($this->amprahs, $this->metadataPresets);
 
-        $this->dispatch('toast', type: 'success', title: 'Berhasil', message: 'Data amprah berhasil dibuat dan file Excel sedang diunduh.');
+        $this->dispatch('toast', type: 'success', title: 'Berhasil', message: 'Data ampra berhasil dibuat dan file Excel sedang diunduh.');
         $this->dispatch('amprah-generated', url: route('amprah.export-excel', $amprah));
     }
 
@@ -311,6 +311,6 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
         $this->deleteJudul = '';
         unset($this->amprahs, $this->metadataPresets);
 
-        $this->dispatch('toast', type: 'success', title: 'Terhapus', message: 'Data amprah berhasil dihapus.');
+        $this->dispatch('toast', type: 'success', title: 'Terhapus', message: 'Data ampra berhasil dihapus.');
     }
 };
