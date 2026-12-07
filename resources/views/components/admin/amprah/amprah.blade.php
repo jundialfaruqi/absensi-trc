@@ -346,8 +346,7 @@
                                 <span class="label-text text-xs font-semibold">{{ $field['label'] }}</span>
                                 @if (count($options) > 0)
                                     <span class="text-[10px] text-base-content/50">Ketik baru atau pilih
-                                        ({{ count($options) }} tersimpan)
-                                    </span>
+                                        ({{ count($options) }} tersimpan)</span>
                                 @endif
                             </label>
 
@@ -449,9 +448,13 @@
 
                             <div class="ampra-month-grid">
                                 <template x-for="m in months" :key="m.num">
-                                    <button type="button" @click="selectMonth(m.num)"
-                                        @mouseenter="hoverYm = ymFor(m.num)" @mouseleave="hoverYm = null"
-                                        :class="monthClasses(m.num)" class="ampra-month-btn" x-text="m.short">
+                                    <button type="button"
+                                        @click="selectMonth(m.num)"
+                                        @mouseenter="hoverYm = ymFor(m.num)"
+                                        @mouseleave="hoverYm = null"
+                                        :class="monthClasses(m.num)"
+                                        class="ampra-month-btn"
+                                        x-text="m.short">
                                     </button>
                                 </template>
                             </div>
@@ -517,7 +520,8 @@
                                         class="text-error">*</span></span>
                             </label>
                             <input type="number" min="0" max="100" step="0.1"
-                                wire:model="pajakPersen" placeholder="5" class="input input-bordered w-full" />
+                                wire:model="pajakPersen" placeholder="5"
+                                class="input input-bordered w-full" />
                             @error('pajakPersen')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
                             @enderror
@@ -717,66 +721,19 @@
             const now = new Date();
             const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-            const months = [{
-                    num: 1,
-                    short: 'Jan',
-                    long: 'Januari'
-                },
-                {
-                    num: 2,
-                    short: 'Feb',
-                    long: 'Februari'
-                },
-                {
-                    num: 3,
-                    short: 'Mar',
-                    long: 'Maret'
-                },
-                {
-                    num: 4,
-                    short: 'Apr',
-                    long: 'April'
-                },
-                {
-                    num: 5,
-                    short: 'Mei',
-                    long: 'Mei'
-                },
-                {
-                    num: 6,
-                    short: 'Jun',
-                    long: 'Juni'
-                },
-                {
-                    num: 7,
-                    short: 'Jul',
-                    long: 'Juli'
-                },
-                {
-                    num: 8,
-                    short: 'Agu',
-                    long: 'Agustus'
-                },
-                {
-                    num: 9,
-                    short: 'Sep',
-                    long: 'September'
-                },
-                {
-                    num: 10,
-                    short: 'Okt',
-                    long: 'Oktober'
-                },
-                {
-                    num: 11,
-                    short: 'Nov',
-                    long: 'November'
-                },
-                {
-                    num: 12,
-                    short: 'Des',
-                    long: 'Desember'
-                },
+            const months = [
+                { num: 1, short: 'Jan', long: 'Januari' },
+                { num: 2, short: 'Feb', long: 'Februari' },
+                { num: 3, short: 'Mar', long: 'Maret' },
+                { num: 4, short: 'Apr', long: 'April' },
+                { num: 5, short: 'Mei', long: 'Mei' },
+                { num: 6, short: 'Jun', long: 'Juni' },
+                { num: 7, short: 'Jul', long: 'Juli' },
+                { num: 8, short: 'Agu', long: 'Agustus' },
+                { num: 9, short: 'Sep', long: 'September' },
+                { num: 10, short: 'Okt', long: 'Oktober' },
+                { num: 11, short: 'Nov', long: 'November' },
+                { num: 12, short: 'Des', long: 'Desember' },
             ];
 
             const formatYmLabel = (ym) => {
@@ -842,9 +799,9 @@
                 },
                 activePreviewBounds() {
                     if (this.pickingEnd && this.hoverYm) {
-                        return this.hoverYm < this.rangeStart ?
-                            [this.hoverYm, this.rangeStart] :
-                            [this.rangeStart, this.hoverYm];
+                        return this.hoverYm < this.rangeStart
+                            ? [this.hoverYm, this.rangeStart]
+                            : [this.rangeStart, this.hoverYm];
                     }
                     return [this.rangeStart, this.rangeEnd];
                 },
