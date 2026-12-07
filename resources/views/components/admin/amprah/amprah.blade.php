@@ -323,14 +323,75 @@
                 </div>
 
                 <form wire:submit.prevent="generateAndSave" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="form-control">
+                            <label class="label py-1">
+                                <span class="label-text text-xs font-semibold">Judul Amprah (Opsional)</span>
+                            </label>
+                            <input type="text" wire:model="judul"
+                                placeholder="AMPRA HONORARIUM NARASUMBER"
+                                class="input input-bordered input-sm w-full" />
+                            @error('judul')
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
+                        </div>
+                        <div class="form-control">
+                            <label class="label py-1">
+                                <span class="label-text text-xs font-semibold">Bulan (Header Excel)</span>
+                            </label>
+                            <input type="text" wire:model="bulanLabel"
+                                placeholder="Contoh: MEI atau JANUARI - MARET"
+                                class="input input-bordered input-sm w-full uppercase" />
+                            @error('bulanLabel')
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
+                        </div>
+                    </div>
+
                     <div class="form-control">
                         <label class="label py-1">
-                            <span class="label-text text-xs font-semibold">Judul Amprah (Opsional)</span>
+                            <span class="label-text text-xs font-semibold">Kegiatan</span>
                         </label>
-                        <input type="text" wire:model="judul"
-                            placeholder="Kosongkan untuk judul otomatis sesuai OPD & periode"
+                        <input type="text" wire:model="kegiatan"
+                            placeholder="Contoh: 2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah..."
                             class="input input-bordered input-sm w-full" />
-                        @error('judul')
+                        @error('kegiatan')
+                            <span class="text-error text-xs mt-1">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-1">
+                            <span class="label-text text-xs font-semibold">Sub Kegiatan</span>
+                        </label>
+                        <input type="text" wire:model="subKegiatan"
+                            placeholder="Contoh: 2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah"
+                            class="input input-bordered input-sm w-full" />
+                        @error('subKegiatan')
+                            <span class="text-error text-xs mt-1">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-1">
+                            <span class="label-text text-xs font-semibold">No. Rekening Belanja</span>
+                        </label>
+                        <input type="text" wire:model="noRekeningBelanja"
+                            placeholder="Contoh: 5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas..."
+                            class="input input-bordered input-sm w-full" />
+                        @error('noRekeningBelanja')
+                            <span class="text-error text-xs mt-1">{{ $message }}</span>
+                        @enderror
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-1">
+                            <span class="label-text text-xs font-semibold">Acara</span>
+                        </label>
+                        <input type="text" wire:model="acara"
+                            placeholder="Contoh: FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112"
+                            class="input input-bordered input-sm w-full" />
+                        @error('acara')
                             <span class="text-error text-xs mt-1">{{ $message }}</span>
                         @enderror
                     </div>
@@ -480,12 +541,32 @@
                                 &ndash; {{ $this->detailAmprah->end_month->translatedFormat('F Y') }}
                             @endif
                             &bull; Harga Satuan: Rp {{ number_format($this->detailAmprah->harga_satuan, 0, ',', '.') }}
-                            &bull; Pajak: {{ rtrim(rtrim(number_format($this->detailAmprah->pajak_persen, 2, ',', '.'), '0'), ',') }}%
+                            &bull; PPH: {{ rtrim(rtrim(number_format($this->detailAmprah->pajak_persen, 2, ',', '.'), '0'), ',') }}%
                         </p>
                     </div>
                     <button type="button" wire:click="$set('showDetailModal', false)"
                         class="btn btn-sm btn-circle btn-ghost self-end sm:self-auto">&times;</button>
                 </div>
+
+                @if ($this->detailAmprah->kegiatan || $this->detailAmprah->sub_kegiatan || $this->detailAmprah->no_rekening_belanja || $this->detailAmprah->acara || $this->detailAmprah->bulan_label)
+                    <div class="bg-base-200/50 border border-base-200 rounded-xl p-3 mb-4 text-xs space-y-1">
+                        @if ($this->detailAmprah->kegiatan)
+                            <div><span class="font-semibold text-base-content/70 inline-block w-40">KEGIATAN</span>: {{ $this->detailAmprah->kegiatan }}</div>
+                        @endif
+                        @if ($this->detailAmprah->sub_kegiatan)
+                            <div><span class="font-semibold text-base-content/70 inline-block w-40">SUBKEGIATAN</span>: {{ $this->detailAmprah->sub_kegiatan }}</div>
+                        @endif
+                        @if ($this->detailAmprah->no_rekening_belanja)
+                            <div><span class="font-semibold text-base-content/70 inline-block w-40">NO. REKENING BELANJA</span>: {{ $this->detailAmprah->no_rekening_belanja }}</div>
+                        @endif
+                        @if ($this->detailAmprah->acara)
+                            <div><span class="font-semibold text-base-content/70 inline-block w-40">ACARA</span>: {{ $this->detailAmprah->acara }}</div>
+                        @endif
+                        @if ($this->detailAmprah->bulan_label)
+                            <div><span class="font-semibold text-base-content/70 inline-block w-40">BULAN</span>: {{ $this->detailAmprah->bulan_label }}</div>
+                        @endif
+                    </div>
+                @endif
 
                 <div class="overflow-x-auto max-h-[60vh] border border-base-200 rounded-xl">
                     <table class="table table-xs md:table-sm w-full whitespace-nowrap">
@@ -630,8 +711,19 @@
 
                     this.rangeStart = start;
                     this.rangeEnd = end;
-                    $wire.set('startMonth', start.slice(0, 7), false);
-                    $wire.set('endMonth', end.slice(0, 7), false);
+                    const startYm = start.slice(0, 7);
+                    const endYm = end.slice(0, 7);
+                    $wire.set('startMonth', startYm, false);
+                    $wire.set('endMonth', endYm, false);
+
+                    const formatMonthUpper = (ym) => {
+                        const [y, m] = ym.split('-').map(Number);
+                        return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long' }).toUpperCase();
+                    };
+                    const autoBulan = startYm === endYm
+                        ? formatMonthUpper(startYm)
+                        : `${formatMonthUpper(startYm)} - ${formatMonthUpper(endYm)}`;
+                    $wire.set('bulanLabel', autoBulan, false);
                 },
                 applyPreset(monthsBack) {
                     const now = new Date();

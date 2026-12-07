@@ -13,6 +13,11 @@ class Amprah extends Model
 
     protected $fillable = [
         'judul',
+        'kegiatan',
+        'sub_kegiatan',
+        'no_rekening_belanja',
+        'acara',
+        'bulan_label',
         'start_month',
         'end_month',
         'opd_id',

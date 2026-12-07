@@ -180,6 +180,12 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         ->call('openCreateModal')
         ->assertSee('calendar-range', false)
         ->assertSee('cally', false)
+        ->set('judul', 'AMPRA HONORARIUM NARASUMBER')
+        ->set('kegiatan', '2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah Kabupaten / Kota')
+        ->set('subKegiatan', '2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah')
+        ->set('noRekeningBelanja', '5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas, Moderator, Pembawa Acara dan Panitia')
+        ->set('acara', 'FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112')
+        ->set('bulanLabel', 'JANUARI - MARET')
         ->set('startMonth', '2026-01')
         ->set('endMonth', '2026-03')
         ->set('selectedOpdId', (string) $opd->id)
@@ -192,6 +198,11 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
 
     $amprah = Amprah::with('items')->firstOrFail();
 
+    expect($amprah->kegiatan)->toBe('2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah Kabupaten / Kota');
+    expect($amprah->sub_kegiatan)->toBe('2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah');
+    expect($amprah->no_rekening_belanja)->toBe('5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas, Moderator, Pembawa Acara dan Panitia');
+    expect($amprah->acara)->toBe('FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112');
+    expect($amprah->bulan_label)->toBe('JANUARI - MARET');
     expect($amprah->total_personnels)->toBe(2);
     expect($amprah->grand_total_jumlah)->toBe(2500000.0);
     expect($amprah->grand_total_pajak)->toBe(125000.0);
@@ -232,40 +243,71 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         $spreadsheet = IOFactory::load($tempFile);
         $sheet = $spreadsheet->getActiveSheet();
 
-        expect($sheet->getCell('A1')->getValue())->toBe('No');
-        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getCell('B1')->getValue())->toBe('Nama');
-        expect($sheet->getCell('C1')->getValue())->toBe('Jabatan');
-        expect($sheet->getCell('D1')->getValue())->toBe('OPD');
-        expect($sheet->getCell('E1')->getValue())->toBe('Bulan');
-        expect($sheet->getCell('F1')->getValue())->toBe('Harga Satuan');
-        expect($sheet->getCell('G1')->getValue())->toBe('Jumlah');
-        expect($sheet->getCell('H1')->getValue())->toBe('Pajak');
-        expect($sheet->getCell('I1')->getValue())->toBe('Jumlah Pajak');
-        expect($sheet->getCell('J1')->getValue())->toBe('Total');
-        expect($sheet->getCell('K1')->getValue())->toBe('TTD');
+        // Title & metadata block
+        expect($sheet->getCell('A2')->getValue())->toBe('AMPRA HONORARIUM NARASUMBER');
+        expect($sheet->getCell('A4')->getValue())->toBe('KEGIATAN');
+        expect($sheet->getCell('C4')->getValue())->toBe(': 2.16.03.2.02. Pengelolaan E-Government di Lingkup Pemerintah Daerah Kabupaten / Kota');
+        expect($sheet->getCell('A5')->getValue())->toBe('SUBKEGIATAN');
+        expect($sheet->getCell('C5')->getValue())->toBe(': 2.16.03.2.02.0033. Penyelenggaraan Pusat Kendali Pemerintah Daerah');
+        expect($sheet->getCell('A6')->getValue())->toBe('NO. REKENING BELANJA');
+        expect($sheet->getCell('C6')->getValue())->toBe(': 5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas, Moderator, Pembawa Acara dan Panitia');
+        expect($sheet->getCell('A7')->getValue())->toBe('ACARA');
+        expect($sheet->getCell('C7')->getValue())->toBe(': FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112');
+        expect($sheet->getCell('A8')->getValue())->toBe('BULAN');
+        expect($sheet->getCell('C8')->getValue())->toBe(': JANUARI - MARET');
 
-        // Row 2: si A
-        expect($sheet->getCell('B2')->getValue())->toBe('si A');
-        expect($sheet->getCell('E2')->getFormattedValue())->toBe('2 Bulan');
-        expect($sheet->getCell('F2')->getFormattedValue())->toStartWith('Rp ');
-        expect($sheet->getCell('G2')->getFormattedValue())->toStartWith('Rp ');
-        expect($sheet->getCell('H2')->getFormattedValue())->toBe('5%');
-        expect($sheet->getCell('I2')->getFormattedValue())->toStartWith('Rp ');
-        expect($sheet->getCell('J2')->getFormattedValue())->toStartWith('Rp ');
-        expect((float) $sheet->getCell('G2')->getCalculatedValue())->toBe(1000000.0);
-        expect((float) $sheet->getCell('I2')->getCalculatedValue())->toBe(50000.0);
-        expect((float) $sheet->getCell('J2')->getCalculatedValue())->toBe(950000.0);
+        // Row 10 headings & row 11 numbers
+        expect($sheet->getCell('A10')->getValue())->toBe('No.');
+        expect($sheet->getStyle('A10')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getCell('B10')->getValue())->toBe('NAMA');
+        expect($sheet->getCell('D10')->getValue())->toBe('JABATAN DALAM TIM');
+        expect($sheet->getCell('E10')->getValue())->toBe('INSTANSI');
+        expect($sheet->getCell('F10')->getValue())->toBe('SATUAN');
+        expect($sheet->getCell('G10')->getValue())->toBe('KEGIATAN');
+        expect($sheet->getCell('I10')->getValue())->toBe('JUMLAH');
+        expect($sheet->getCell('J10')->getValue())->toBe('PPH');
+        expect($sheet->getCell('L10')->getValue())->toBe('JUMLAH');
+        expect($sheet->getCell('M10')->getValue())->toBe('JUMLAH YANG DIBAYARKAN');
+        expect($sheet->getCell('N10')->getValue())->toBe('TANDA TANGAN');
+        expect((string) $sheet->getCell('A11')->getValue())->toBe('1');
+        expect((string) $sheet->getCell('N11')->getValue())->toBe('11');
 
-        // Row 3: si B
-        expect($sheet->getCell('B3')->getValue())->toBe('si B');
-        expect($sheet->getCell('E3')->getFormattedValue())->toBe('3 Bulan');
-        expect((float) $sheet->getCell('G3')->getCalculatedValue())->toBe(1500000.0);
-        expect((float) $sheet->getCell('I3')->getCalculatedValue())->toBe(75000.0);
-        expect((float) $sheet->getCell('J3')->getCalculatedValue())->toBe(1425000.0);
+        // Row 12: si A (odd -> signature in N12)
+        expect($sheet->getCell('A12')->getValue())->toBe(1);
+        expect($sheet->getStyle('A12')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getCell('B12')->getValue())->toBe('si A');
+        expect($sheet->getCell('D12')->getValue())->toBe('Call Taker');
+        expect($sheet->getCell('E12')->getValue())->toBe('DINSOS');
+        expect($sheet->getCell('F12')->getFormattedValue())->toStartWith('Rp ');
+        expect($sheet->getCell('G12')->getValue())->toBe(2);
+        expect($sheet->getCell('H12')->getValue())->toBe('bln');
+        expect($sheet->getCell('I12')->getFormattedValue())->toStartWith('Rp ');
+        expect((float) $sheet->getCell('J12')->getValue())->toBe(5.0);
+        expect($sheet->getCell('K12')->getValue())->toBe('%');
+        expect($sheet->getCell('L12')->getFormattedValue())->toStartWith('Rp ');
+        expect($sheet->getCell('M12')->getFormattedValue())->toStartWith('Rp ');
+        expect((float) $sheet->getCell('I12')->getCalculatedValue())->toBe(1000000.0);
+        expect((float) $sheet->getCell('L12')->getCalculatedValue())->toBe(50000.0);
+        expect((float) $sheet->getCell('M12')->getCalculatedValue())->toBe(950000.0);
+        expect($sheet->getCell('N12')->getValue())->toStartWith('1 ');
+        expect($sheet->getCell('O12')->getValue())->toBeEmpty();
+
+        // Row 13: si B (even -> signature in O13)
+        expect($sheet->getCell('A13')->getValue())->toBe(2);
+        expect($sheet->getCell('B13')->getValue())->toBe('si B');
+        expect($sheet->getCell('G13')->getValue())->toBe(3);
+        expect($sheet->getCell('H13')->getValue())->toBe('bln');
+        expect((float) $sheet->getCell('I13')->getCalculatedValue())->toBe(1500000.0);
+        expect((float) $sheet->getCell('L13')->getCalculatedValue())->toBe(75000.0);
+        expect((float) $sheet->getCell('M13')->getCalculatedValue())->toBe(1425000.0);
+        expect($sheet->getCell('N13')->getValue())->toBeEmpty();
+        expect($sheet->getCell('O13')->getValue())->toStartWith('2 ');
+
+        // Row 14: TOTAL
+        expect($sheet->getCell('A14')->getValue())->toBe('TOTAL');
+        expect((float) $sheet->getCell('I14')->getCalculatedValue())->toBe(2500000.0);
+        expect((float) $sheet->getCell('L14')->getCalculatedValue())->toBe(125000.0);
+        expect((float) $sheet->getCell('M14')->getCalculatedValue())->toBe(2375000.0);
     } finally {
         @unlink($tempFile);
     }

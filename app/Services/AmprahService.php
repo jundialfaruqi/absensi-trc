@@ -6,7 +6,6 @@ use App\Models\Absensi;
 use App\Models\Amprah;
 use App\Models\AmprahItem;
 use App\Models\Jadwal;
-use App\Models\Opd;
 use App\Models\Personnel;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +22,12 @@ class AmprahService
         float $hargaSatuan,
         float $pajakPersen,
         ?int $createdByUserId = null,
-        ?string $judul = null
+        ?string $judul = null,
+        ?string $kegiatan = null,
+        ?string $subKegiatan = null,
+        ?string $noRekeningBelanja = null,
+        ?string $acara = null,
+        ?string $bulanLabel = null
     ): Amprah {
         $start = Carbon::createFromFormat('Y-m', $startMonthYm)->startOfMonth();
         $end = Carbon::createFromFormat('Y-m', $endMonthYm)->startOfMonth();
@@ -92,15 +96,23 @@ class AmprahService
 
         $resolvedJudul = trim((string) $judul);
         if ($resolvedJudul === '') {
-            $opdLabel = $opdId ? (Opd::find($opdId)?->singkatan ?: Opd::find($opdId)?->name ?: 'OPD') : 'Semua OPD';
-            $periodLabel = $start->equalTo($end)
-                ? $start->translatedFormat('F Y')
-                : $start->translatedFormat('F Y').' - '.$end->translatedFormat('F Y');
-            $resolvedJudul = "Amprah {$opdLabel} ({$periodLabel})";
+            $resolvedJudul = 'AMPRA HONORARIUM NARASUMBER';
+        }
+
+        $resolvedBulanLabel = trim((string) $bulanLabel);
+        if ($resolvedBulanLabel === '') {
+            $resolvedBulanLabel = $start->equalTo($end)
+                ? strtoupper($start->translatedFormat('F'))
+                : strtoupper($start->translatedFormat('F').' - '.$end->translatedFormat('F'));
         }
 
         return DB::transaction(function () use (
             $resolvedJudul,
+            $kegiatan,
+            $subKegiatan,
+            $noRekeningBelanja,
+            $acara,
+            $resolvedBulanLabel,
             $start,
             $end,
             $opdId,
@@ -167,6 +179,11 @@ class AmprahService
 
             $amprah = Amprah::create([
                 'judul' => $resolvedJudul,
+                'kegiatan' => trim((string) $kegiatan) ?: null,
+                'sub_kegiatan' => trim((string) $subKegiatan) ?: null,
+                'no_rekening_belanja' => trim((string) $noRekeningBelanja) ?: null,
+                'acara' => trim((string) $acara) ?: null,
+                'bulan_label' => $resolvedBulanLabel,
                 'start_month' => $start->format('Y-m-d'),
                 'end_month' => $end->format('Y-m-d'),
                 'opd_id' => $opdId,

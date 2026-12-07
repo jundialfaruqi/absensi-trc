@@ -31,6 +31,16 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
     // Create form state
     public string $judul = '';
 
+    public string $kegiatan = '';
+
+    public string $subKegiatan = '';
+
+    public string $noRekeningBelanja = '';
+
+    public string $acara = '';
+
+    public string $bulanLabel = '';
+
     public string $startMonth = '';
 
     public string $endMonth = '';
@@ -76,9 +86,14 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
     protected function resetCreateForm(): void
     {
         $now = Carbon::now();
-        $this->judul = '';
+        $this->judul = 'AMPRA HONORARIUM NARASUMBER';
+        $this->kegiatan = '';
+        $this->subKegiatan = '';
+        $this->noRekeningBelanja = '';
+        $this->acara = '';
         $this->startMonth = $now->copy()->startOfMonth()->format('Y-m');
         $this->endMonth = $now->format('Y-m');
+        $this->bulanLabel = strtoupper($now->translatedFormat('F'));
         $this->selectedOpdId = $this->isSuperAdminOrDev()
             ? ''
             : (string) (Auth::user()?->opd()?->id ?? '');
@@ -167,6 +182,11 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
     {
         $validated = $this->validate([
             'judul' => 'nullable|string|max:150',
+            'kegiatan' => 'nullable|string|max:500',
+            'subKegiatan' => 'nullable|string|max:500',
+            'noRekeningBelanja' => 'nullable|string|max:500',
+            'acara' => 'nullable|string|max:500',
+            'bulanLabel' => 'nullable|string|max:150',
             'startMonth' => 'required|date_format:Y-m',
             'endMonth' => 'required|date_format:Y-m|after_or_equal:startMonth',
             'hargaSatuan' => 'required|numeric|min:0',
@@ -199,7 +219,12 @@ new #[Title('Amprah')] #[Layout('layouts::admin.app')] class extends Component
             hargaSatuan: (float) $validated['hargaSatuan'],
             pajakPersen: (float) $validated['pajakPersen'],
             createdByUserId: Auth::id(),
-            judul: $validated['judul'] ?? null
+            judul: $validated['judul'] ?? null,
+            kegiatan: $validated['kegiatan'] ?? null,
+            subKegiatan: $validated['subKegiatan'] ?? null,
+            noRekeningBelanja: $validated['noRekeningBelanja'] ?? null,
+            acara: $validated['acara'] ?? null,
+            bulanLabel: $validated['bulanLabel'] ?? null
         );
 
         $this->showCreateModal = false;
