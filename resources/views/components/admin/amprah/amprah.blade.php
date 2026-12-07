@@ -308,7 +308,7 @@
                             <span class="label-text text-xs font-semibold">Judul Ampra (Opsional)</span>
                         </label>
                         <input type="text" wire:model="judul" placeholder="AMPRA HONORARIUM NARASUMBER"
-                            class="input input-bordered input-sm w-full" />
+                            class="input input-bordered w-full" />
                         @error('judul')
                             <span class="text-error text-xs mt-1">{{ $message }}</span>
                         @enderror
@@ -354,7 +354,7 @@
                             <div class="relative flex items-center">
                                 <input type="text" x-model="query" @focus="onFocus()" @input="onInput()"
                                     @keydown.escape="open = false" placeholder="{{ $field['placeholder'] }}"
-                                    class="input input-bordered input-sm w-full {{ count($options) > 0 ? 'pr-14' : 'pr-8' }}" />
+                                    class="input input-bordered w-full {{ count($options) > 0 ? 'pr-14' : 'pr-8' }}" />
 
                                 <div class="absolute right-1.5 flex items-center gap-0.5">
                                     <button type="button" x-show="query !== ''" @click="clearValue()"
@@ -475,7 +475,7 @@
                             <span class="label-text text-xs font-semibold">OPD</span>
                         </label>
                         @if (auth()->user()->hasAnyRole(['super-admin', 'dev']))
-                            <select wire:model="selectedOpdId" class="select select-bordered select-sm w-full">
+                            <select wire:model="selectedOpdId" class="select select-bordered w-full">
                                 <option value="">Semua OPD</option>
                                 @foreach ($this->opds as $opd)
                                     <option value="{{ $opd->id }}">{{ $opd->name }}</option>
@@ -484,7 +484,7 @@
                         @else
                             <input type="text" readonly
                                 value="{{ auth()->user()->opd()?->name ?? 'OPD Tidak Terdaftar' }}"
-                                class="input input-bordered input-sm w-full bg-base-200 cursor-not-allowed" />
+                                class="input input-bordered w-full bg-base-200 cursor-not-allowed" />
                         @endif
                         @error('selectedOpdId')
                             <span class="text-error text-xs mt-1">{{ $message }}</span>
@@ -499,7 +499,7 @@
                             </label>
                             <div wire:ignore>
                                 <label
-                                    class="input input-bordered input-sm w-full flex items-center gap-2 focus-within:outline-none focus-within:border-primary">
+                                    class="input input-bordered w-full flex items-center gap-2 focus-within:outline-none focus-within:border-primary">
                                     <span class="text-xs font-bold text-base-content/60 select-none">Rp</span>
                                     <input type="text" inputmode="numeric" autocomplete="off"
                                         :value="displayValue" @keydown="blockNonDigits($event)"
@@ -517,8 +517,7 @@
                                         class="text-error">*</span></span>
                             </label>
                             <input type="number" min="0" max="100" step="0.1"
-                                wire:model="pajakPersen" placeholder="5"
-                                class="input input-bordered input-sm w-full" />
+                                wire:model="pajakPersen" placeholder="5" class="input input-bordered w-full" />
                             @error('pajakPersen')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
                             @enderror
