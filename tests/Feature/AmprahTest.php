@@ -166,11 +166,11 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         'attendance_type' => 'SCHEDULED',
     ]);
 
-    $siC = Personnel::create([
-        'name' => 'si C',
+    $siNol = Personnel::create([
+        'name' => 'Personel Nol',
         'opd_id' => $opd->id,
         'penugasan_id' => $penugasan->id,
-        'email' => 'sic@example.com',
+        'email' => 'nol@example.com',
         'password' => bcrypt('password'),
         'attendance_type' => 'SCHEDULED',
     ]);
@@ -185,10 +185,10 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
     seedScheduleAndAttendance($siB, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 12);
     seedScheduleAndAttendance($siB, $workShift, $offShift, '2026-03', workDays: 20, hadirDays: 11);
 
-    // si C: fails every month => 0 months (jumlah = 0, must be hidden from Detail & Excel)
-    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 10);
-    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 5);
-    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-03', workDays: 20, hadirDays: 0);
+    // Personel Nol: fails every month => 0 months (jumlah = 0, must be hidden from Detail & Excel)
+    seedScheduleAndAttendance($siNol, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 10);
+    seedScheduleAndAttendance($siNol, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 5);
+    seedScheduleAndAttendance($siNol, $workShift, $offShift, '2026-03', workDays: 20, hadirDays: 0);
 
     $component = Livewire::actingAs($superAdmin)
         ->test('admin::amprah')
@@ -237,19 +237,12 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
     expect($itemB->jumlah_pajak)->toBe(75000.0);
     expect($itemB->total)->toBe(1425000.0);
 
-    // Detail & Excel route verification (zero-amount si C must be hidden in both)
+    // Detail & Excel route verification (zero-amount Personel Nol must be hidden in both)
     $component->call('openDetailModal', $amprah->id)
         ->assertSet('showDetailModal', true)
         ->assertSee('si A')
-        ->assertSee('si B');
-
-    $detailHtml = $component->html();
-    if (str_contains($detailHtml, 'si C')) {
-        preg_match('/.{0,80}si C.{0,80}/s', $detailHtml, $match);
-        test()->fail('Found si C in HTML: '.($match[0] ?? ''));
-    }
-
-    $component
+        ->assertSee('si B')
+        ->assertDontSee('Personel Nol')
         ->assertSee('Call Taker')
         ->assertSee('DINSOS');
 
@@ -326,7 +319,8 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         expect($sheet->getCell('N13')->getValue())->toBeEmpty();
         expect($sheet->getCell('O13')->getValue())->toStartWith('2 ');
 
-        // Row 14: TOTAL
+        // Row 14: TOTAL (Personel Nol must not add extra row)
+        expect($sheet->getHighestRow())->toBe(14);
         expect($sheet->getCell('A14')->getValue())->toBe('TOTAL');
         expect((float) $sheet->getCell('I14')->getCalculatedValue())->toBe(2500000.0);
         expect((float) $sheet->getCell('L14')->getCalculatedValue())->toBe(125000.0);
