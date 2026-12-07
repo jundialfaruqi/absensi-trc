@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -232,6 +233,10 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         $sheet = $spreadsheet->getActiveSheet();
 
         expect($sheet->getCell('A1')->getValue())->toBe('No');
+        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
         expect($sheet->getCell('B1')->getValue())->toBe('Nama');
         expect($sheet->getCell('C1')->getValue())->toBe('Jabatan');
         expect($sheet->getCell('D1')->getValue())->toBe('OPD');

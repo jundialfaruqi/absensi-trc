@@ -151,6 +151,10 @@ class AmprahExport implements FromArray, WithColumnFormatting, WithColumnWidths,
                     ],
                 ]);
 
+                $sheet->getStyle("A1:A{$highestRow}")
+                    ->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
                 $sheet->getRowDimension(1)->setRowHeight(24);
 
                 for ($row = 2; $row <= $itemCount + 1; $row++) {
