@@ -544,9 +544,9 @@
 
                     <div class="modal-action mt-4">
                         <button type="button" @click="closing = true; $wire.set('showCreateModal', false)"
-                            class="btn btn-sm btn-ghost">Batal</button>
+                            class="btn btn-ghost">Batal</button>
                         <button type="submit" wire:loading.attr="disabled" wire:target="generateAndSave"
-                            class="btn btn-sm btn-primary text-white gap-2">
+                            class="btn btn-primary text-white gap-2">
                             <span wire:loading wire:target="generateAndSave"
                                 class="loading loading-spinner loading-xs"></span>
                             <span>Simpan &amp; Generate Ampra</span>
