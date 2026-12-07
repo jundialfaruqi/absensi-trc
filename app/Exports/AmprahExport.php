@@ -107,11 +107,13 @@ class AmprahExport implements FromArray, WithColumnFormatting, WithColumnWidths,
 
     public function columnFormats(): array
     {
+        $pajakFormat = fmod((float) $this->amprah->pajak_persen, 1.0) === 0.0 ? '0%' : '0.##%';
+
         return [
             'E' => '0" Bulan"',
             'F' => '"Rp "#,##0',
             'G' => '"Rp "#,##0',
-            'H' => '0.##%',
+            'H' => $pajakFormat,
             'I' => '"Rp "#,##0',
             'J' => '"Rp "#,##0',
         ];

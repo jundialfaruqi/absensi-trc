@@ -235,8 +235,8 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         expect($sheet->getCell('A1')->getValue())->toBe('No');
         expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
         expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getStyle('A1')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
+        expect($sheet->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER);
         expect($sheet->getCell('B1')->getValue())->toBe('Nama');
         expect($sheet->getCell('C1')->getValue())->toBe('Jabatan');
         expect($sheet->getCell('D1')->getValue())->toBe('OPD');
@@ -253,6 +253,7 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         expect($sheet->getCell('E2')->getFormattedValue())->toBe('2 Bulan');
         expect($sheet->getCell('F2')->getFormattedValue())->toStartWith('Rp ');
         expect($sheet->getCell('G2')->getFormattedValue())->toStartWith('Rp ');
+        expect($sheet->getCell('H2')->getFormattedValue())->toBe('5%');
         expect($sheet->getCell('I2')->getFormattedValue())->toStartWith('Rp ');
         expect($sheet->getCell('J2')->getFormattedValue())->toStartWith('Rp ');
         expect((float) $sheet->getCell('G2')->getCalculatedValue())->toBe(1000000.0);
