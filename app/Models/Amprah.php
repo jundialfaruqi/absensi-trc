@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Amprah extends Model
 {
@@ -53,5 +54,17 @@ class Amprah extends Model
     public function items(): HasMany
     {
         return $this->hasMany(AmprahItem::class);
+    }
+
+    /**
+     * Return only items with a positive amount to be shown in detail view and Excel export.
+     */
+    public function printableItems(): Collection
+    {
+        $this->loadMissing('items');
+
+        return $this->items
+            ->filter(fn (AmprahItem $item) => (float) $item->jumlah > 0)
+            ->values();
     }
 }

@@ -166,6 +166,15 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         'attendance_type' => 'SCHEDULED',
     ]);
 
+    $siC = Personnel::create([
+        'name' => 'si C',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 'sic@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+
     // si A: Jan (11/20 -> pass), Feb (10/20 HADIR + 3 TELAT + 2 CUTI -> fail because HADIR must > 10), Mar (11/21 -> pass) => 2 months
     seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 11, offDays: 5);
     seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 10, offDays: 0, telatDays: 3, cutiDays: 2);
@@ -175,6 +184,11 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
     seedScheduleAndAttendance($siB, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 15);
     seedScheduleAndAttendance($siB, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 12);
     seedScheduleAndAttendance($siB, $workShift, $offShift, '2026-03', workDays: 20, hadirDays: 11);
+
+    // si C: fails every month => 0 months (jumlah = 0, must be hidden from Detail & Excel)
+    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 10);
+    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 5);
+    seedScheduleAndAttendance($siC, $workShift, $offShift, '2026-03', workDays: 20, hadirDays: 0);
 
     $component = Livewire::actingAs($superAdmin)
         ->test('admin::amprah')
@@ -203,7 +217,7 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
     expect($amprah->no_rekening_belanja)->toBe('5.1.02.02.001.00003. Honorarium Narasumber atau Pembahas, Moderator, Pembawa Acara dan Panitia');
     expect($amprah->acara)->toBe('FGD Pengelolaan dan Operasional Tim Reaksi Cepat Pekanbaru Aman 112');
     expect($amprah->bulan_label)->toBe('JANUARI - MARET');
-    expect($amprah->total_personnels)->toBe(2);
+    expect($amprah->total_personnels)->toBe(3);
     expect($amprah->grand_total_jumlah)->toBe(2500000.0);
     expect($amprah->grand_total_pajak)->toBe(125000.0);
     expect($amprah->grand_total_bersih)->toBe(2375000.0);
@@ -223,10 +237,19 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
     expect($itemB->jumlah_pajak)->toBe(75000.0);
     expect($itemB->total)->toBe(1425000.0);
 
-    // Detail & Excel route verification
+    // Detail & Excel route verification (zero-amount si C must be hidden in both)
     $component->call('openDetailModal', $amprah->id)
         ->assertSet('showDetailModal', true)
         ->assertSee('si A')
+        ->assertSee('si B');
+
+    $detailHtml = $component->html();
+    if (str_contains($detailHtml, 'si C')) {
+        preg_match('/.{0,80}si C.{0,80}/s', $detailHtml, $match);
+        test()->fail('Found si C in HTML: '.($match[0] ?? ''));
+    }
+
+    $component
         ->assertSee('Call Taker')
         ->assertSee('DINSOS');
 

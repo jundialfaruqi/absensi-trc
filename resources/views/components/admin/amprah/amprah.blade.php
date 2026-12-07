@@ -666,7 +666,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($this->detailAmprah->items as $idx => $item)
+                            @forelse ($this->detailAmprah->printableItems() as $idx => $item)
                                 <tr>
                                     <td class="text-center">{{ $idx + 1 }}</td>
                                     <td class="font-medium">{{ $item->nama }}</td>
@@ -696,7 +696,13 @@
                                     <td class="text-right font-mono font-bold">
                                         {{ number_format($item->total, 0, ',', '.') }}</td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="11" class="py-8 text-center text-base-content/50">
+                                        Tidak ada personil dengan jumlah amprah lebih dari Rp 0.
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                         <tfoot class="bg-base-200/70 font-bold">
                             <tr>

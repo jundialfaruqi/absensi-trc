@@ -96,8 +96,8 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
             '',
         ];
 
-        // Rows 12+: Personnel items
-        $items = $this->amprah->items;
+        // Rows 12+: Personnel items (exclude zero-amount personnel)
+        $items = $this->amprah->printableItems();
         foreach ($items as $index => $item) {
             $no = $index + 1;
             $r = 12 + $index;
@@ -173,7 +173,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
         return [
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
-                $itemCount = $this->amprah->items->count();
+                $itemCount = $this->amprah->printableItems()->count();
                 $lastDataRow = 11 + $itemCount;
                 $highestRow = $itemCount > 0 ? $lastDataRow + 1 : 11;
 
