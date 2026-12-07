@@ -140,8 +140,8 @@
     </div>
 
     {{-- ─── Toolbar ──────────────────────────────────────────────────────────── --}}
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-        <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
+    <div class="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3 mb-6">
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
             <button type="button" wire:click="openCreateModal"
                 class="btn btn-sm md:btn-md btn-primary text-white gap-2 shadow-sm">
                 <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24"
@@ -152,8 +152,8 @@
             </button>
         </div>
 
-        <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-            <div class="join">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 w-full lg:w-auto lg:flex-1">
+            <div class="join shrink-0">
                 <span
                     class="btn btn-sm md:btn-md btn-disabled join-item text-base-content pointer-events-none">Show</span>
                 <select wire:model.live="perPage"
@@ -166,7 +166,7 @@
 
             @if (auth()->user()->hasAnyRole(['super-admin', 'dev']))
                 <select wire:model.live="filterOpd"
-                    class="select select-bordered select-sm md:select-md w-full sm:w-56 bg-base-100">
+                    class="select select-bordered select-sm md:select-md w-full sm:w-48 shrink-0 bg-base-100">
                     <option value="">Semua Filter OPD</option>
                     <option value="all_opd">Gabungan Semua OPD</option>
                     @foreach ($this->opds as $opd)
@@ -175,9 +175,9 @@
                 </select>
             @endif
 
-            <div class="relative w-full sm:w-64">
+            <div class="relative w-full sm:flex-1 sm:min-w-64 lg:max-w-sm">
                 <input type="text" placeholder="Cari judul amprah..." wire:model.live.debounce.300ms="search"
-                    class="input input-bordered input-sm md:input-md w-full pl-9 bg-base-100" />
+                    class="input input-bordered input-sm md:input-md w-full pl-9 pr-8 bg-base-100" />
                 <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
                     <svg class="w-4 h-4 text-base-content/50" fill="none" stroke="currentColor"
                         viewBox="0 0 24 24">
@@ -185,6 +185,11 @@
                             d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
                 </span>
+                @if ($search !== '')
+                    <button type="button" wire:click="$set('search', '')"
+                        class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-base-content/50 hover:text-base-content"
+                        title="Hapus pencarian">&times;</button>
+                @endif
             </div>
         </div>
     </div>
@@ -253,8 +258,14 @@
                             <td>
                                 <div class="flex items-center justify-center gap-1.5">
                                     <button type="button" wire:click="openDetailModal({{ $amprah->id }})"
-                                        class="btn btn-xs btn-ghost border border-base-300" title="Lihat Detail">
-                                        Detail
+                                        wire:loading.attr="disabled"
+                                        wire:target="openDetailModal({{ $amprah->id }})"
+                                        class="btn btn-xs btn-ghost border border-base-300 gap-1" title="Lihat Detail">
+                                        <span wire:loading.remove wire:target="openDetailModal({{ $amprah->id }})">Detail</span>
+                                        <span wire:loading.flex wire:target="openDetailModal({{ $amprah->id }})" class="items-center gap-1">
+                                            <span class="loading loading-spinner loading-xs"></span>
+                                            <span>Memproses...</span>
+                                        </span>
                                     </button>
                                     <a href="{{ route('amprah.export-excel', $amprah) }}"
                                         class="btn btn-xs btn-success text-white gap-1" title="Download Excel">
