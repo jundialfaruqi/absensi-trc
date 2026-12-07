@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exports\AbsensiExport;
+use App\Exports\AmprahExport;
 use App\Exports\PersonnelRawExport;
 use App\Http\Controllers\Controller;
+use App\Models\Amprah;
 use App\Models\DokumentasiKonsumsi;
 use App\Models\Opd;
 use App\Models\Personnel;
@@ -626,5 +628,25 @@ class ReportController extends Controller
                 'message' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    public function exportAmprahExcel(Amprah $amprah)
+    {
+        $user = Auth::user();
+        if (! $user->hasAnyRole(['super-admin', 'dev'])) {
+            $userOpdId = $user->opd()?->id;
+            if (! $userOpdId || (int) $amprah->opd_id !== (int) $userOpdId) {
+                abort(403, 'Anda tidak memiliki akses untuk mengunduh amprah OPD lain.');
+            }
+        }
+
+        $slugJudul = Str::slug($amprah->judul ?: 'amprah', '_');
+        $filename = "{$slugJudul}_".date('Ymd_His').'.xlsx';
+
+        $response = Excel::download(new AmprahExport($amprah), $filename);
+        $response->headers->set('Access-Control-Expose-Headers', 'X-Filename, Content-Disposition');
+        $response->headers->set('X-Filename', $filename);
+
+        return $response;
     }
 }

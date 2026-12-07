@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Absensi;
+use App\Models\Amprah;
+use App\Models\AmprahItem;
+use App\Models\Jadwal;
+use App\Models\Opd;
+use App\Models\Personnel;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class AmprahService
+{
+    /**
+     * Generate and persist an Amprah snapshot based on monthly schedules and HADIR attendance.
+     */
+    public function generate(
+        string $startMonthYm,
+        string $endMonthYm,
+        ?int $opdId,
+        float $hargaSatuan,
+        float $pajakPersen,
+        ?int $createdByUserId = null,
+        ?string $judul = null
+    ): Amprah {
+        $start = Carbon::createFromFormat('Y-m', $startMonthYm)->startOfMonth();
+        $end = Carbon::createFromFormat('Y-m', $endMonthYm)->startOfMonth();
+
+        if ($start->gt($end)) {
+            [$start, $end] = [$end, $start];
+        }
+
+        $months = [];
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            $months[] = $cursor->copy();
+            $cursor->addMonth();
+        }
+
+        $rangeStart = $start->copy()->startOfMonth()->format('Y-m-d');
+        $rangeEnd = $end->copy()->endOfMonth()->format('Y-m-d');
+
+        $personnels = Personnel::query()
+            ->with(['opd', 'penugasan'])
+            ->leftJoin('opds', 'personnels.opd_id', '=', 'opds.id')
+            ->select('personnels.*')
+            ->when($opdId, fn ($q) => $q->where('personnels.opd_id', $opdId))
+            ->orderBy('opds.name')
+            ->orderBy('personnels.name')
+            ->get();
+
+        $personnelIds = $personnels->pluck('id')->all();
+
+        $workingDatesByPersonnel = [];
+        $hadirDatesByPersonnel = [];
+
+        if (! empty($personnelIds)) {
+            $jadwals = Jadwal::with('shift')
+                ->whereIn('personnel_id', $personnelIds)
+                ->whereDate('tanggal', '>=', $rangeStart)
+                ->whereDate('tanggal', '<=', $rangeEnd)
+                ->get();
+
+            foreach ($jadwals as $jadwal) {
+                $isWorkingShift = ($jadwal->shift && $jadwal->shift->type === 'shift')
+                    || (! $jadwal->shift && strtoupper((string) $jadwal->status) === 'SHIFT');
+
+                if (! $isWorkingShift) {
+                    continue;
+                }
+
+                $ym = $jadwal->tanggal->format('Y-m');
+                $ymd = $jadwal->tanggal->format('Y-m-d');
+                $workingDatesByPersonnel[$jadwal->personnel_id][$ym][$ymd] = true;
+            }
+
+            $absensis = Absensi::query()
+                ->whereIn('personnel_id', $personnelIds)
+                ->where('status', 'HADIR')
+                ->whereDate('tanggal', '>=', $rangeStart)
+                ->whereDate('tanggal', '<=', $rangeEnd)
+                ->get();
+
+            foreach ($absensis as $absensi) {
+                $ym = $absensi->tanggal->format('Y-m');
+                $ymd = $absensi->tanggal->format('Y-m-d');
+                $hadirDatesByPersonnel[$absensi->personnel_id][$ym][$ymd] = true;
+            }
+        }
+
+        $resolvedJudul = trim((string) $judul);
+        if ($resolvedJudul === '') {
+            $opdLabel = $opdId ? (Opd::find($opdId)?->singkatan ?: Opd::find($opdId)?->name ?: 'OPD') : 'Semua OPD';
+            $periodLabel = $start->equalTo($end)
+                ? $start->translatedFormat('F Y')
+                : $start->translatedFormat('F Y').' - '.$end->translatedFormat('F Y');
+            $resolvedJudul = "Amprah {$opdLabel} ({$periodLabel})";
+        }
+
+        return DB::transaction(function () use (
+            $resolvedJudul,
+            $start,
+            $end,
+            $opdId,
+            $hargaSatuan,
+            $pajakPersen,
+            $createdByUserId,
+            $personnels,
+            $months,
+            $workingDatesByPersonnel,
+            $hadirDatesByPersonnel
+        ) {
+            $grandJumlah = 0.0;
+            $grandPajak = 0.0;
+            $grandTotal = 0.0;
+            $itemsPayload = [];
+
+            foreach ($personnels as $personnel) {
+                $bulanCount = 0;
+                $detailBulan = [];
+
+                foreach ($months as $monthDate) {
+                    $ym = $monthDate->format('Y-m');
+                    $jadwalCount = count($workingDatesByPersonnel[$personnel->id][$ym] ?? []);
+                    $hadirCount = count($hadirDatesByPersonnel[$personnel->id][$ym] ?? []);
+                    $lolos = $jadwalCount > 0 && ($hadirCount * 2) > $jadwalCount;
+
+                    if ($lolos) {
+                        $bulanCount++;
+                    }
+
+                    $detailBulan[] = [
+                        'month' => $ym,
+                        'label' => $monthDate->translatedFormat('M Y'),
+                        'jadwal' => $jadwalCount,
+                        'hadir' => $hadirCount,
+                        'lolos' => $lolos,
+                    ];
+                }
+
+                $jumlah = round($bulanCount * $hargaSatuan, 2);
+                $jumlahPajak = round($jumlah * ($pajakPersen / 100), 2);
+                $total = round($jumlah - $jumlahPajak, 2);
+
+                $grandJumlah += $jumlah;
+                $grandPajak += $jumlahPajak;
+                $grandTotal += $total;
+
+                $itemsPayload[] = [
+                    'personnel_id' => $personnel->id,
+                    'nama' => $personnel->name,
+                    'jabatan' => $personnel->penugasan?->name ?? '-',
+                    'opd_nama' => $personnel->opd?->singkatan ?: ($personnel->opd?->name ?? '-'),
+                    'bulan_count' => $bulanCount,
+                    'harga_satuan' => $hargaSatuan,
+                    'jumlah' => $jumlah,
+                    'pajak_persen' => $pajakPersen,
+                    'jumlah_pajak' => $jumlahPajak,
+                    'total' => $total,
+                    'detail_bulan' => json_encode($detailBulan),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+
+            $amprah = Amprah::create([
+                'judul' => $resolvedJudul,
+                'start_month' => $start->format('Y-m-d'),
+                'end_month' => $end->format('Y-m-d'),
+                'opd_id' => $opdId,
+                'harga_satuan' => $hargaSatuan,
+                'pajak_persen' => $pajakPersen,
+                'total_personnels' => count($itemsPayload),
+                'grand_total_jumlah' => round($grandJumlah, 2),
+                'grand_total_pajak' => round($grandPajak, 2),
+                'grand_total_bersih' => round($grandTotal, 2),
+                'created_by_user_id' => $createdByUserId,
+            ]);
+
+            if (! empty($itemsPayload)) {
+                $rows = array_map(fn (array $item) => array_merge($item, ['amprah_id' => $amprah->id]), $itemsPayload);
+                AmprahItem::insert($rows);
+            }
+
+            return $amprah->load(['items', 'opd', 'creator']);
+        });
+    }
+}

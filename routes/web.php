@@ -1,8 +1,12 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Auth;
+use App\Exports\JadwalTemplateExport;
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\ApkController;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Maatwebsite\Excel\Facades\Excel;
+
 // use App\Http\Controllers\BeritaController;
 
 // Public Route
@@ -29,7 +33,7 @@ Route::get('/direct-download-apk/{pin}', [ApkController::class, 'directDownload'
 
 // Admin Route
 Route::group([
-    'middleware' => ['auth','noindex'],
+    'middleware' => ['auth', 'noindex'],
     'prefix' => '/page',
 ], function () {
     Route::livewire('/dashboard', 'admin::dashboard')
@@ -74,11 +78,11 @@ Route::group([
         ->middleware('role_or_permission:super-admin|edit-personel-all-opd|edit-personel-opd')
         ->name('personnel.edit');
 
-    Route::get('/personnel/export-excel', [App\Http\Controllers\Admin\ReportController::class, 'exportPersonnelExcel'])
+    Route::get('/personnel/export-excel', [ReportController::class, 'exportPersonnelExcel'])
         ->middleware('permission:manajemen-personel')
         ->name('personnel.export-excel');
 
-    Route::get('/personnel/export-pdf', [App\Http\Controllers\Admin\ReportController::class, 'exportPersonnelPdf'])
+    Route::get('/personnel/export-pdf', [ReportController::class, 'exportPersonnelPdf'])
         ->middleware('permission:manajemen-personel')
         ->name('personnel.export-pdf');
 
@@ -99,13 +103,13 @@ Route::group([
     Route::livewire('/konsumsi', 'admin::konsumsi')
         ->middleware('permission:manajemen-konsumsi')
         ->name('konsumsi');
-    
+
     // Manajemen Jadwal
 
     Route::livewire('/jadwal', 'admin::jadwal')
         ->middleware('permission:manajemen-jadwal')
         ->name('jadwal');
-    
+
     Route::livewire('/jadwal/import', 'admin::jadwal-import')
         ->middleware('permission:manajemen-jadwal-import')
         ->name('jadwal.import');
@@ -127,6 +131,14 @@ Route::group([
     Route::livewire('/dokumentasi-konsumsi', 'admin::dokumentasi-konsumsi')
         ->middleware('permission:lihat-dokumentasi-konsumsi')
         ->name('dokumentasi-konsumsi');
+
+    Route::livewire('/amprah', 'admin::amprah')
+        ->middleware('permission:amprah-lihat')
+        ->name('amprah');
+
+    Route::get('/amprah/{amprah}/export-excel', [ReportController::class, 'exportAmprahExcel'])
+        ->middleware('permission:amprah-lihat')
+        ->name('amprah.export-excel');
 
     Route::livewire('/upload-dokumentasi', 'admin::upload-dokumentasi')
         ->middleware('permission:upload-dokumentasi')
@@ -181,15 +193,15 @@ Route::group([
     Route::livewire('/profil-saya', 'admin::profile-saya')
         ->name('profile');
 
-    Route::get('/absensi/export-pdf', [App\Http\Controllers\Admin\ReportController::class, 'exportAbsensiPdf'])
+    Route::get('/absensi/export-pdf', [ReportController::class, 'exportAbsensiPdf'])
         ->middleware('permission:manajemen-absensi')
         ->name('absensi.export-pdf');
 
-    Route::get('/absensi/export-excel', [App\Http\Controllers\Admin\ReportController::class, 'exportAbsensiExcel'])
+    Route::get('/absensi/export-excel', [ReportController::class, 'exportAbsensiExcel'])
         ->middleware('permission:manajemen-absensi')
         ->name('absensi.export-excel');
 
-    Route::get('/dokumentasi-konsumsi/export-pdf', [App\Http\Controllers\Admin\ReportController::class, 'exportKonsumsiPdf'])
+    Route::get('/dokumentasi-konsumsi/export-pdf', [ReportController::class, 'exportKonsumsiPdf'])
         ->middleware('permission:lihat-dokumentasi-konsumsi')
         ->name('dokumentasi-konsumsi.export-pdf');
 
@@ -198,7 +210,7 @@ Route::group([
         $year = request('year', date('Y'));
         $opdId = Auth::user()->hasRole('super-admin') ? null : Auth::user()->opd()?->id;
 
-        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\JadwalTemplateExport($month, $year, $opdId), "template_jadwal_{$year}_{$month}.xlsx");
+        return Excel::download(new JadwalTemplateExport($month, $year, $opdId), "template_jadwal_{$year}_{$month}.xlsx");
     })->name('jadwal.download-template');
 });
 
@@ -216,7 +228,7 @@ Route::livewire('/personnel/panduan', 'personnel::panduan')
     ->middleware('noindex');
 
 Route::group([
-    'middleware' => ['auth:personnel','noindex'],
+    'middleware' => ['auth:personnel', 'noindex'],
     'prefix' => '/personnel',
 ], function () {
     Route::livewire('/dashboard', 'personnel::dashboard')

@@ -58,6 +58,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'manajemen-konsumsi', 'group' => 'Konsumsi'],
             ['name' => 'lihat-dokumentasi-konsumsi', 'group' => 'Dokumentasi'],
             ['name' => 'upload-dokumentasi', 'group' => 'Dokumentasi'],
+            ['name' => 'amprah-lihat', 'group' => 'Dokumentasi'],
 
             // Kotak Sampah
             ['name' => 'manajemen-kotak-sampah-absensi', 'group' => 'Kotak Sampah'],
@@ -146,6 +147,7 @@ class DatabaseSeeder extends Seeder
             'edit-personel-all-opd',
             'lihat-personel-all-opd',
             'delete-personel-all-opd',
+            'amprah-lihat',
         ]);
 
         // 5. Assign specific permissions to admin-opd
