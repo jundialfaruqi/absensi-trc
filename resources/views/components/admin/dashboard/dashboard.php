@@ -2,10 +2,12 @@
 
 use App\Models\Absensi;
 use App\Models\ApkRelease;
+use App\Models\DokumentasiKonsumsi;
 use App\Models\LeaveRequest;
 use App\Models\Personnel;
 use App\Models\Setting;
 use App\Models\Shift;
+use App\Services\KonsumsiService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\Auth;
@@ -63,6 +65,12 @@ new #[Title('Dashboard')] #[Layout('layouts::admin.app')] class extends Componen
                     'pending_leaves_count' => 0,
                     'total_required' => 0,
                     'hadir_percentage' => 0,
+                    'maksimal_konsumsi' => 0,
+                    'maksimal_siang' => 0,
+                    'maksimal_malam' => 0,
+                    'riil_konsumsi' => 0,
+                    'riil_siang' => 0,
+                    'riil_malam' => 0,
                 ],
                 'activities' => collect(),
                 'pendingLeaves' => collect(),
@@ -165,10 +173,49 @@ new #[Title('Dashboard')] #[Layout('layouts::admin.app')] class extends Componen
             ->join('personnels', 'absensis.personnel_id', '=', 'personnels.id')
             ->join('opds', 'personnels.opd_id', '=', 'opds.id')
             ->select('absensis.*')
-            ->with(['personnel.opd', 'personnel.penugasan', 'jadwal.shift'])
+            ->with(['personnel.opd', 'personnel.penugasan', 'jadwal.shift.konsumsis'])
             ->orderBy('opds.singkatan')
             ->latest('absensis.updated_at')
             ->get();
+
+        // Consumption Stats aligned with Dokumentasi Konsumsi:
+        // - Maksimal Konsumsi: auto-calculated portions from attending personnel (matching Auto / Maks quota)
+        // - Riil Konsumsi: actual recorded portions from dokumentasi_konsumsis table
+        $maksimalSiang = 0;
+        $maksimalMalam = 0;
+
+        foreach ($activities as $activity) {
+            $attendanceType = $activity->personnel?->attendance_type;
+            $cell = KonsumsiService::resolveCellKonsumsi($activity, $activity->jadwal, $attendanceType);
+
+            if ($cell['has_siang']) {
+                $maksimalSiang++;
+            }
+            if ($cell['has_malam']) {
+                $maksimalMalam++;
+            }
+        }
+
+        $dokQuery = DokumentasiKonsumsi::whereDate('tanggal', $today)
+            ->when(! $isSuperAdmin, fn ($q) => $q->where('opd_id', $opdId));
+
+        $riilSiang = (int) (clone $dokQuery)->sum('jumlah_siang');
+        $riilMalam = (int) (clone $dokQuery)->sum('jumlah_malam');
+
+        $activeShiftFilter = strtolower((string) $this->filterShift);
+        if ($activeShiftFilter === 'siang') {
+            $maksimalKonsumsi = $maksimalSiang;
+            $riilKonsumsi = $riilSiang;
+            $konsumsiSublabel = 'Sesi Siang';
+        } elseif ($activeShiftFilter === 'malam') {
+            $maksimalKonsumsi = $maksimalMalam;
+            $riilKonsumsi = $riilMalam;
+            $konsumsiSublabel = 'Sesi Malam';
+        } else {
+            $maksimalKonsumsi = $maksimalSiang + $maksimalMalam;
+            $riilKonsumsi = $riilSiang + $riilMalam;
+            $konsumsiSublabel = null;
+        }
 
         // Pending Leave Requests
         $pendingLeaves = LeaveRequest::where('status', 'PENDING')
@@ -203,6 +250,13 @@ new #[Title('Dashboard')] #[Layout('layouts::admin.app')] class extends Componen
                 'pending_leaves_count' => LeaveRequest::where('status', 'PENDING')->when(! $isSuperAdmin, fn ($q) => $q->whereHas('personnel', fn ($pq) => $pq->where('opd_id', $opdId)))->count(),
                 'total_required' => $totalRequired,
                 'hadir_percentage' => $hadirPercentage,
+                'maksimal_konsumsi' => $maksimalKonsumsi,
+                'maksimal_siang' => $maksimalSiang,
+                'maksimal_malam' => $maksimalMalam,
+                'riil_konsumsi' => $riilKonsumsi,
+                'riil_siang' => $riilSiang,
+                'riil_malam' => $riilMalam,
+                'konsumsi_sublabel' => $konsumsiSublabel,
             ],
             'activities' => $activities,
             'pendingLeaves' => $pendingLeaves,

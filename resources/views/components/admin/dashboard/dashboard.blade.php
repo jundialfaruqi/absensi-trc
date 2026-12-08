@@ -1,4 +1,24 @@
 <div class="space-y-8" wire:init="load">
+    <style>
+        .dashboard-stats-grid {
+            display: none;
+            gap: 1rem;
+        }
+
+        @media (min-width: 768px) {
+            .dashboard-stats-grid {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 1024px) {
+            .dashboard-stats-grid {
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+            }
+        }
+    </style>
+
     {{-- Header Section --}}
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -10,9 +30,9 @@
     </div>
 
     {{-- Stats Grid --}}
-    <div class="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div class="dashboard-stats-grid">
         @if (!$readyToLoad)
-            @for ($i = 0; $i < 4; $i++)
+            @for ($i = 0; $i < 6; $i++)
                 <div class="stats shadow bg-base-100 border border-base-200">
                     <div class="stat">
                         <div class="stat-figure text-base-content/10">
@@ -112,6 +132,50 @@
                     </div>
                     <div class="stat-value text-info">{{ number_format($stats['total_izin']) }}</div>
                     <div class="stat-desc font-bold text-[9px] uppercase tracking-tighter mt-1 text-info">Personel
+                    </div>
+                </div>
+            </div>
+
+            {{-- Maksimal Konsumsi --}}
+            <div
+                class="stats shadow bg-base-100 border border-base-200 group hover:border-secondary/30 transition-all duration-300">
+                <div class="stat">
+                    <div
+                        class="stat-figure text-secondary opacity-20 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                            stroke="currentColor" class="w-10 h-10">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
+                        </svg>
+                    </div>
+                    <div class="stat-title text-[10px] font-black uppercase tracking-widest text-base-content/50">
+                        Maks. Konsumsi
+                    </div>
+                    <div class="stat-value text-secondary">{{ number_format($stats['maksimal_konsumsi']) }}</div>
+                    <div class="stat-desc font-bold text-[9px] uppercase tracking-tighter mt-1 text-secondary">
+                        {{ $stats['konsumsi_sublabel'] ?? ('S: ' . $stats['maksimal_siang'] . ' • M: ' . $stats['maksimal_malam']) }}
+                    </div>
+                </div>
+            </div>
+
+            {{-- Riil Konsumsi --}}
+            <div
+                class="stats shadow bg-base-100 border border-base-200 group hover:border-warning/30 transition-all duration-300">
+                <div class="stat">
+                    <div
+                        class="stat-figure text-warning opacity-20 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                            stroke="currentColor" class="w-10 h-10">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div class="stat-title text-[10px] font-black uppercase tracking-widest text-base-content/50">
+                        Riil Konsumsi
+                    </div>
+                    <div class="stat-value text-warning">{{ number_format($stats['riil_konsumsi']) }}</div>
+                    <div class="stat-desc font-bold text-[9px] uppercase tracking-tighter mt-1 text-warning">
+                        {{ $stats['konsumsi_sublabel'] ?? ('S: ' . $stats['riil_siang'] . ' • M: ' . $stats['riil_malam']) }}
                     </div>
                 </div>
             </div>
@@ -514,6 +578,28 @@
                                             class="text-[9px] md:text-[10px] font-black uppercase tracking-widest opacity-40">TELAT:</span>
                                         <span
                                             class="text-[10px] md:text-[10px] font-black text-warning">{{ $stats['total_telat'] }}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-2 h-2 rounded-full bg-secondary"></div>
+                                        <span
+                                            class="text-[9px] md:text-[10px] font-black uppercase tracking-widest opacity-40">MAKS. KONSUMSI:</span>
+                                        <span class="text-[10px] md:text-[10px] font-black text-secondary">
+                                            {{ $stats['maksimal_konsumsi'] }}
+                                            @if (!$stats['konsumsi_sublabel'])
+                                                <span class="opacity-60 font-bold">(S:{{ $stats['maksimal_siang'] }} M:{{ $stats['maksimal_malam'] }})</span>
+                                            @endif
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-2 h-2 rounded-full bg-accent"></div>
+                                        <span
+                                            class="text-[9px] md:text-[10px] font-black uppercase tracking-widest opacity-40">RIIL KONSUMSI:</span>
+                                        <span class="text-[10px] md:text-[10px] font-black text-accent">
+                                            {{ $stats['riil_konsumsi'] }}
+                                            @if (!$stats['konsumsi_sublabel'])
+                                                <span class="opacity-60 font-bold">(S:{{ $stats['riil_siang'] }} M:{{ $stats['riil_malam'] }})</span>
+                                            @endif
+                                        </span>
                                     </div>
                                 </div>
                                 <a href="{{ route('absensi') }}"
