@@ -543,8 +543,8 @@
                                 d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <div>
-                            <b>Aturan Perhitungan:</b> Status absen yang dihitung hanya <b>HADIR</b>. Dalam 1 bulan,
-                            personel dihitung <b>1 Bulan</b> penuh jika jumlah hadirnya <b>lebih dari setengah</b>
+                            <b>Aturan Perhitungan:</b> Status absen yang dihitung adalah <b>HADIR, SAKIT, IZIN, dan CUTI</b>. Dalam 1 bulan,
+                            personel dihitung <b>1 Bulan</b> penuh jika jumlah kehadirannya <b>lebih dari setengah</b>
                             jumlah jadwal kerjanya di bulan tersebut (jika tidak melebihi setengah, bulan itu tidak
                             dihitung).
                         </div>

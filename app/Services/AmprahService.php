@@ -12,8 +12,11 @@ use Illuminate\Support\Facades\DB;
 
 class AmprahService
 {
+    /** @var list<string> */
+    public const COUNTED_STATUSES = ['HADIR', 'SAKIT', 'IZIN', 'CUTI'];
+
     /**
-     * Generate and persist an Amprah snapshot based on monthly schedules and HADIR attendance.
+     * Generate and persist an Amprah snapshot based on monthly schedules and eligible attendance statuses.
      */
     public function generate(
         string $startMonthYm,
@@ -82,7 +85,7 @@ class AmprahService
 
             $absensis = Absensi::query()
                 ->whereIn('personnel_id', $personnelIds)
-                ->where('status', 'HADIR')
+                ->whereIn('status', self::COUNTED_STATUSES)
                 ->whereDate('tanggal', '>=', $rangeStart)
                 ->whereDate('tanggal', '<=', $rangeEnd)
                 ->get();

@@ -9,6 +9,7 @@ use App\Models\Penugasan;
 use App\Models\Personnel;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\AmprahService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -74,7 +75,7 @@ test('amprah tab appears on dokumentasi konsumsi only when user has amprah-lihat
         ->assertSee('active bg-base-300 text-base-content font-medium', false);
 });
 
-function seedScheduleAndAttendance(Personnel $personnel, Shift $workShift, Shift $offShift, string $ym, int $workDays, int $hadirDays, int $offDays = 0, int $telatDays = 0, int $cutiDays = 0): void
+function seedScheduleAndAttendance(Personnel $personnel, Shift $workShift, Shift $offShift, string $ym, int $workDays, int $hadirDays, int $offDays = 0, int $telatDays = 0, int $cutiDays = 0, int $sakitDays = 0, int $izinDays = 0, int $dinasDays = 0): void
 {
     $monthStart = Carbon::createFromFormat('Y-m', $ym)->startOfMonth();
 
@@ -95,6 +96,12 @@ function seedScheduleAndAttendance(Personnel $personnel, Shift $workShift, Shift
             $status = 'TELAT';
         } elseif ($i < $hadirDays + $telatDays + $cutiDays) {
             $status = 'CUTI';
+        } elseif ($i < $hadirDays + $telatDays + $cutiDays + $sakitDays) {
+            $status = 'SAKIT';
+        } elseif ($i < $hadirDays + $telatDays + $cutiDays + $sakitDays + $izinDays) {
+            $status = 'IZIN';
+        } elseif ($i < $hadirDays + $telatDays + $cutiDays + $sakitDays + $izinDays + $dinasDays) {
+            $status = 'DINAS';
         }
 
         Absensi::create([
@@ -177,9 +184,9 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         'attendance_type' => 'SCHEDULED',
     ]);
 
-    // si A: Jan (11/20 -> pass), Feb (10/20 HADIR + 3 TELAT + 2 CUTI -> fail because HADIR must > 10), Mar (11/21 -> pass) => 2 months
+    // si A: Jan (11/20 -> pass), Feb (10/20 HADIR + 3 TELAT -> fail because counted must > 10), Mar (11/21 -> pass) => 2 months
     seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-01', workDays: 20, hadirDays: 11, offDays: 5);
-    seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 10, offDays: 0, telatDays: 3, cutiDays: 2);
+    seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-02', workDays: 20, hadirDays: 10, offDays: 0, telatDays: 3);
     seedScheduleAndAttendance($siA, $workShift, $offShift, '2026-03', workDays: 21, hadirDays: 11, offDays: 2);
 
     // si B: passes all 3 months => 3 months -> 1.500.000, tax 75.000, net 1.425.000
@@ -345,6 +352,88 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         ->assertSet('showDeleteModal', false);
 
     expect(Amprah::count())->toBe(0);
+});
+
+test('amprah counts HADIR, SAKIT, IZIN, and CUTI statuses while excluding TELAT, DINAS, and ALPA', function () {
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole('super-admin');
+
+    $opd = Opd::create(['name' => 'Dinas Kesehatan', 'singkatan' => 'DINKES']);
+    $penugasan = Penugasan::create(['name' => 'Medis']);
+
+    $workShift = Shift::create([
+        'name' => 'P1',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '20:00:00',
+        'color' => '#10b981',
+    ]);
+
+    $offShift = Shift::create([
+        'name' => 'L',
+        'type' => 'off',
+        'keterangan' => 'OFF',
+        'color' => '#64748b',
+    ]);
+
+    $eligible = Personnel::create([
+        'name' => 'Personel Sakit Izin Cuti',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 'sic@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+
+    $ineligible = Personnel::create([
+        'name' => 'Personel Telat Dinas',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 'td@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+
+    // 8 HADIR + 1 SAKIT + 1 IZIN + 1 CUTI = 11 / 20 -> lolos (> 10), meskipun ada TELAT/DINAS
+    seedScheduleAndAttendance(
+        $eligible,
+        $workShift,
+        $offShift,
+        '2026-05',
+        workDays: 20,
+        hadirDays: 8,
+        telatDays: 2,
+        cutiDays: 1,
+        sakitDays: 1,
+        izinDays: 1,
+        dinasDays: 2
+    );
+
+    // 9 HADIR + 2 TELAT + 2 DINAS = 9 / 20 -> tidak lolos (TELAT dan DINAS tidak dihitung)
+    seedScheduleAndAttendance(
+        $ineligible,
+        $workShift,
+        $offShift,
+        '2026-05',
+        workDays: 20,
+        hadirDays: 9,
+        telatDays: 2,
+        dinasDays: 2
+    );
+
+    $service = app(AmprahService::class);
+    $amprah = $service->generate('2026-05', '2026-05', $opd->id, 500000, 5, $superAdmin->id);
+
+    $itemEligible = $amprah->items->firstWhere('personnel_id', $eligible->id);
+    expect($itemEligible->bulan_count)->toBe(1);
+    expect($itemEligible->detail_bulan[0]['hadir'])->toBe(11);
+    expect($itemEligible->detail_bulan[0]['jadwal'])->toBe(20);
+    expect($itemEligible->detail_bulan[0]['lolos'])->toBeTrue();
+
+    $itemIneligible = $amprah->items->firstWhere('personnel_id', $ineligible->id);
+    expect($itemIneligible->bulan_count)->toBe(0);
+    expect($itemIneligible->detail_bulan[0]['hadir'])->toBe(9);
+    expect($itemIneligible->detail_bulan[0]['lolos'])->toBeFalse();
 });
 
 test('non super admin cannot download or delete amprah belonging to another OPD', function () {
