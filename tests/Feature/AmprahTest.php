@@ -502,28 +502,33 @@ test('only users with ampra-persen-min-kehadiran-edit permission can view or ove
     ]);
     seedScheduleAndAttendance($p, $workShift, $offShift, '2026-12', workDays: 20, hadirDays: 2);
 
-    // Super admin tanpa permission khusus tidak melihat input & override dipaksa balik ke 50%
+    // Super admin tanpa permission khusus tidak melihat input & override dipaksa balik ke 50% + hari ini
     Livewire::actingAs($superAdmin)
         ->test('admin::amprah')
         ->call('openCreateModal')
         ->assertDontSee('Minimal Kehadiran (%)')
+        ->assertDontSee('Tanggal Akhir (Cut-off)')
         ->set('startMonth', '2026-12')
         ->set('endMonth', '2026-12')
         ->set('selectedOpdId', (string) $opd->id)
         ->set('minPersenKehadiran', 0)
+        ->set('cutoffDate', '2026-12-31')
         ->call('generateAndSave')
         ->assertHasNoErrors();
 
     $amprahDefault = Amprah::with('items')->latest('id')->firstOrFail();
     expect($amprahDefault->min_persen_kehadiran)->toBe(50.0);
+    expect($amprahDefault->cutoff_date->format('Y-m-d'))->toBe(Carbon::today()->format('Y-m-d'));
     expect($amprahDefault->items->firstWhere('personnel_id', $p->id)->bulan_count)->toBe(0);
 
-    // Role dev memiliki permission ampra-persen-min-kehadiran-edit dan melihat field dengan default 50
+    // Role dev memiliki permission ampra-persen-min-kehadiran-edit dan melihat field dengan default 50 & hari ini
     Livewire::actingAs($devUser)
         ->test('admin::amprah')
         ->call('openCreateModal')
         ->assertSee('Minimal Kehadiran (%)')
-        ->assertSet('minPersenKehadiran', 50);
+        ->assertSee('Tanggal Akhir (Cut-off)')
+        ->assertSet('minPersenKehadiran', 50)
+        ->assertSet('cutoffDate', Carbon::today()->format('Y-m-d'));
 });
 
 test('dev setting min threshold to 0 passes scheduled personnel with >= 1 attendance while excluding 0 attendance and flexible personnel', function () {
@@ -600,4 +605,126 @@ test('dev setting min threshold to 0 passes scheduled personnel with >= 1 attend
         ->assertDontSee('Scheduled 0 Hadir')
         ->assertDontSee('Personel Fleksibel')
         ->assertDontSee('Min. Hadir:');
+});
+
+test('running month amprah uses cutoff date today by default for all users while keeping past months full', function () {
+    Carbon::setTestNow(Carbon::create(2026, 12, 14, 18, 0, 0));
+
+    try {
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('super-admin');
+
+        $devUser = User::factory()->create();
+        $devUser->assignRole('dev');
+
+        $opd = Opd::create(['name' => 'BPBD', 'singkatan' => 'BPBD']);
+        $penugasan = Penugasan::create(['name' => 'TRC']);
+
+        $workShift = Shift::create([
+            'name' => 'P1',
+            'type' => 'shift',
+            'start_time' => '08:00:00',
+            'end_time' => '20:00:00',
+            'color' => '#10b981',
+        ]);
+        $offShift = Shift::create([
+            'name' => 'L',
+            'type' => 'off',
+            'keterangan' => 'OFF',
+            'color' => '#64748b',
+        ]);
+
+        $personel = Personnel::create([
+            'name' => 'Andi Des Berjalan',
+            'opd_id' => $opd->id,
+            'penugasan_id' => $penugasan->id,
+            'email' => 'andi.des@example.com',
+            'password' => bcrypt('password'),
+            'attendance_type' => 'SCHEDULED',
+        ]);
+
+        // November penuh: 11 hadir dari 20 jadwal (lolos)
+        seedScheduleAndAttendance($personel, $workShift, $offShift, '2026-11', workDays: 20, hadirDays: 11);
+
+        // Desember jadwal penuh 20 hari: 6 hari di tgl 1..14 (tgl 1,3,5,7,10,12 -> 5 hadir, 1 alpa), sisanya 14 hari di tgl 15..28 (belum dijalani -> ALPA)
+        $workDaysBeforeCutoff = ['2026-12-01', '2026-12-03', '2026-12-05', '2026-12-07', '2026-12-10', '2026-12-12'];
+        foreach ($workDaysBeforeCutoff as $idx => $tgl) {
+            $jad = Jadwal::create([
+                'personnel_id' => $personel->id,
+                'shift_id' => $workShift->id,
+                'tanggal' => $tgl,
+                'status' => 'SHIFT',
+                'is_manual' => false,
+            ]);
+            $st = $idx < 5 ? 'HADIR' : 'ALPA';
+            Absensi::create([
+                'personnel_id' => $personel->id,
+                'jadwal_id' => $jad->id,
+                'tanggal' => $tgl,
+                'status' => $st,
+                'status_masuk' => $st,
+                'status_pulang' => $st,
+            ]);
+        }
+        for ($d = 15; $d <= 28; $d++) {
+            $tgl = sprintf('2026-12-%02d', $d);
+            $jad = Jadwal::create([
+                'personnel_id' => $personel->id,
+                'shift_id' => $workShift->id,
+                'tanggal' => $tgl,
+                'status' => 'SHIFT',
+                'is_manual' => false,
+            ]);
+            Absensi::create([
+                'personnel_id' => $personel->id,
+                'jadwal_id' => $jad->id,
+                'tanggal' => $tgl,
+                'status' => 'ALPA',
+                'status_masuk' => 'ALPA',
+                'status_pulang' => 'ALPA',
+            ]);
+        }
+
+        // User biasa tanpa permission tetap otomatis memakai cut-off hari ini (2026-12-14):
+        // Nov = 11/20 (lolos), Des = 5/6 (lolos) => 2 bulan
+        Livewire::actingAs($superAdmin)
+            ->test('admin::amprah')
+            ->call('openCreateModal')
+            ->set('startMonth', '2026-11')
+            ->set('endMonth', '2026-12')
+            ->set('selectedOpdId', (string) $opd->id)
+            ->call('generateAndSave')
+            ->assertHasNoErrors();
+
+        $amprahAutoCutoff = Amprah::with('items')->latest('id')->firstOrFail();
+        $item = $amprahAutoCutoff->items->firstWhere('personnel_id', $personel->id);
+        expect($amprahAutoCutoff->cutoff_date->format('Y-m-d'))->toBe('2026-12-14');
+        expect($item->bulan_count)->toBe(2);
+        expect($item->detail_bulan[0]['hadir'])->toBe(11);
+        expect($item->detail_bulan[0]['jadwal'])->toBe(20);
+        expect($item->detail_bulan[1]['hadir'])->toBe(5);
+        expect($item->detail_bulan[1]['jadwal'])->toBe(6);
+        expect($item->detail_bulan[1]['lolos'])->toBeTrue();
+
+        // Dev mengubah cut-off ke akhir bulan (2026-12-31): Des menjadi 5/20 => gagal
+        Livewire::actingAs($devUser)
+            ->test('admin::amprah')
+            ->call('openCreateModal')
+            ->set('startMonth', '2026-12')
+            ->set('endMonth', '2026-12')
+            ->set('selectedOpdId', (string) $opd->id)
+            ->set('cutoffDate', '2026-12-31')
+            ->call('generateAndSave')
+            ->assertHasNoErrors();
+
+        $amprahFullMonth = Amprah::with('items')->latest('id')->firstOrFail();
+        $itemFull = $amprahFullMonth->items->firstWhere('personnel_id', $personel->id);
+        expect($amprahFullMonth->cutoff_date->format('Y-m-d'))->toBe('2026-12-31');
+        expect($itemFull->detail_bulan[0]['hadir'])->toBe(5);
+        expect($itemFull->detail_bulan[0]['jadwal'])->toBe(20);
+        expect($itemFull->detail_bulan[0]['lolos'])->toBeFalse();
+        expect($itemFull->bulan_count)->toBe(0);
+    } finally {
+        Carbon::setTestNow();
+    }
 });

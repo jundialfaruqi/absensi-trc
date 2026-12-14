@@ -537,23 +537,43 @@
                     </div>
 
                     @can('ampra-persen-min-kehadiran-edit')
-                        <div class="form-control">
-                            <label class="label py-1">
-                                <span class="label-text text-xs font-semibold">Minimal Kehadiran (%) <span
-                                        class="text-error">*</span></span>
-                                <span class="label-text-alt text-[11px] text-base-content/60">Default: 50 (&gt; 50%)</span>
-                            </label>
-                            <input type="number" min="0" max="100" step="1"
-                                wire:model="minPersenKehadiran" placeholder="50"
-                                class="input input-bordered w-full" />
-                            <label class="label py-1">
-                                <span class="label-text-alt text-[11px] text-base-content/60">
-                                    Isi <b>0</b> untuk meloloskan syarat &gt; 50% (kehadiran 0 &amp; personel fleksibel tetap tidak dihitung).
-                                </span>
-                            </label>
-                            @error('minPersenKehadiran')
-                                <span class="text-error text-xs mt-1">{{ $message }}</span>
-                            @enderror
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="form-control">
+                                <label class="label py-1">
+                                    <span class="label-text text-xs font-semibold">Minimal Kehadiran (%) <span
+                                            class="text-error">*</span></span>
+                                    <span class="label-text-alt text-[11px] text-base-content/60">Default: 50 (&gt; 50%)</span>
+                                </label>
+                                <input type="number" min="0" max="100" step="1"
+                                    wire:model="minPersenKehadiran" placeholder="50"
+                                    class="input input-bordered w-full" />
+                                <label class="label py-1">
+                                    <span class="label-text-alt text-[11px] text-base-content/60 whitespace-normal">
+                                        Isi <b>0</b> untuk meloloskan syarat &gt; 50% (kehadiran 0 &amp; fleksibel tetap tidak dihitung).
+                                    </span>
+                                </label>
+                                @error('minPersenKehadiran')
+                                    <span class="text-error text-xs mt-1">{{ $message }}</span>
+                                @enderror
+                            </div>
+
+                            <div class="form-control">
+                                <label class="label py-1">
+                                    <span class="label-text text-xs font-semibold">Tanggal Akhir (Cut-off) <span
+                                            class="text-error">*</span></span>
+                                    <span class="label-text-alt text-[11px] text-base-content/60">Default: hari ini</span>
+                                </label>
+                                <input type="date" wire:model="cutoffDate"
+                                    class="input input-bordered w-full scheme-light dark:scheme-dark" />
+                                <label class="label py-1">
+                                    <span class="label-text-alt text-[11px] text-base-content/60 whitespace-normal">
+                                        Jadwal &amp; kehadiran di bulan berjalan dihitung s.d. tanggal ini.
+                                    </span>
+                                </label>
+                                @error('cutoffDate')
+                                    <span class="text-error text-xs mt-1">{{ $message }}</span>
+                                @enderror
+                            </div>
                         </div>
                     @endcan
 

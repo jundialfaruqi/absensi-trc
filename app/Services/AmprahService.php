@@ -31,9 +31,13 @@ class AmprahService
         ?string $noRekeningBelanja = null,
         ?string $acara = null,
         ?string $bulanLabel = null,
-        float $minPersenKehadiran = 50.0
+        float $minPersenKehadiran = 50.0,
+        ?string $cutoffDate = null
     ): Amprah {
         $minPersen = round(max(0.0, min(100.0, $minPersenKehadiran)), 2);
+        $cutoff = trim((string) $cutoffDate) !== ''
+            ? Carbon::parse($cutoffDate)->format('Y-m-d')
+            : Carbon::today()->format('Y-m-d');
         $start = Carbon::createFromFormat('Y-m', $startMonthYm)->startOfMonth();
         $end = Carbon::createFromFormat('Y-m', $endMonthYm)->startOfMonth();
 
@@ -49,7 +53,7 @@ class AmprahService
         }
 
         $rangeStart = $start->copy()->startOfMonth()->format('Y-m-d');
-        $rangeEnd = $end->copy()->endOfMonth()->format('Y-m-d');
+        $rangeEnd = min($end->copy()->endOfMonth()->format('Y-m-d'), $cutoff);
 
         $personnels = Personnel::query()
             ->with(['opd', 'penugasan'])
@@ -65,7 +69,7 @@ class AmprahService
         $workingDatesByPersonnel = [];
         $hadirDatesByPersonnel = [];
 
-        if (! empty($personnelIds)) {
+        if (! empty($personnelIds) && $rangeEnd >= $rangeStart) {
             $jadwals = Jadwal::with('shift')
                 ->whereIn('personnel_id', $personnelIds)
                 ->whereDate('tanggal', '>=', $rangeStart)
@@ -131,6 +135,7 @@ class AmprahService
             $hargaSatuan,
             $pajakPersen,
             $minPersen,
+            $cutoff,
             $createdByUserId,
             $personnels,
             $months,
@@ -207,6 +212,7 @@ class AmprahService
                 'harga_satuan' => $hargaSatuan,
                 'pajak_persen' => $pajakPersen,
                 'min_persen_kehadiran' => $minPersen,
+                'cutoff_date' => $cutoff,
                 'total_personnels' => count($itemsPayload),
                 'grand_total_jumlah' => round($grandJumlah, 2),
                 'grand_total_pajak' => round($grandPajak, 2),

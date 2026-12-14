@@ -51,6 +51,8 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
 
     public $minPersenKehadiran = 50;
 
+    public string $cutoffDate = '';
+
     // Detail & Delete state
     public ?int $detailAmprahId = null;
 
@@ -104,6 +106,7 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
         $this->hargaSatuan = 500000;
         $this->pajakPersen = 5;
         $this->minPersenKehadiran = 50;
+        $this->cutoffDate = $now->format('Y-m-d');
         $this->resetValidation();
     }
 
@@ -251,10 +254,13 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
 
         if ($canEditMinPersen) {
             $rules['minPersenKehadiran'] = 'required|numeric|min:0|max:100';
+            $rules['cutoffDate'] = 'required|date';
             $messages['minPersenKehadiran.required'] = 'Persentase minimal kehadiran wajib diisi.';
             $messages['minPersenKehadiran.numeric'] = 'Persentase minimal kehadiran harus berupa angka.';
             $messages['minPersenKehadiran.min'] = 'Persentase minimal kehadiran minimal 0%.';
             $messages['minPersenKehadiran.max'] = 'Persentase minimal kehadiran maksimal 100%.';
+            $messages['cutoffDate.required'] = 'Tanggal cut-off wajib diisi.';
+            $messages['cutoffDate.date'] = 'Format tanggal cut-off tidak valid.';
         }
 
         $validated = $this->validate($rules, $messages);
@@ -262,6 +268,9 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
         $minPersen = $canEditMinPersen
             ? (float) $validated['minPersenKehadiran']
             : 50.0;
+        $cutoffDate = $canEditMinPersen
+            ? Carbon::parse($validated['cutoffDate'])->format('Y-m-d')
+            : Carbon::today()->format('Y-m-d');
 
         $opdId = $this->isSuperAdminOrDev()
             ? ($this->selectedOpdId !== '' ? (int) $this->selectedOpdId : null)
@@ -285,7 +294,8 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
             subKegiatan: $validated['subKegiatan'] ?? null,
             noRekeningBelanja: $validated['noRekeningBelanja'] ?? null,
             acara: $validated['acara'] ?? null,
-            minPersenKehadiran: $minPersen
+            minPersenKehadiran: $minPersen,
+            cutoffDate: $cutoffDate
         );
 
         $this->showCreateModal = false;
