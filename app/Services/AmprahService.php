@@ -15,6 +15,8 @@ class AmprahService
     /** @var list<string> */
     public const COUNTED_STATUSES = ['HADIR', 'SAKIT', 'IZIN', 'CUTI'];
 
+    public const MIN_FULL_MONTH_SCHEDULE_DAYS = 7;
+
     /**
      * Generate and persist an Amprah snapshot based on monthly schedules and eligible attendance statuses.
      */
@@ -154,12 +156,18 @@ class AmprahService
 
                 foreach ($months as $monthDate) {
                     $ym = $monthDate->format('Y-m');
+                    $monthEndYmd = $monthDate->copy()->endOfMonth()->format('Y-m-d');
+                    $isFullMonth = $monthEndYmd <= $cutoff;
+
                     $jadwalCount = $isEligibleType ? count($workingDatesByPersonnel[$personnel->id][$ym] ?? []) : 0;
                     $hadirCount = $isEligibleType ? count($hadirDatesByPersonnel[$personnel->id][$ym] ?? []) : 0;
+                    $meetsMinSchedule = $isFullMonth
+                        ? $jadwalCount > self::MIN_FULL_MONTH_SCHEDULE_DAYS
+                        : $jadwalCount > 0;
                     $meetsThreshold = $minPersen >= 100
                         ? $hadirCount >= $jadwalCount
                         : ($hadirCount * 100) > ($jadwalCount * $minPersen);
-                    $lolos = $isEligibleType && $jadwalCount > 0 && $hadirCount > 0 && $meetsThreshold;
+                    $lolos = $isEligibleType && $meetsMinSchedule && $hadirCount > 0 && $meetsThreshold;
 
                     if ($lolos) {
                         $bulanCount++;

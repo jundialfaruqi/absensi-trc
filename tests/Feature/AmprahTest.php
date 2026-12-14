@@ -728,3 +728,75 @@ test('running month amprah uses cutoff date today by default for all users while
         Carbon::setTestNow();
     }
 });
+
+test('full month excludes personnel with <= 7 scheduled days even at 100% attendance while cut-off month remains eligible', function () {
+    Carbon::setTestNow(Carbon::create(2026, 12, 14, 18, 0, 0));
+
+    try {
+        $devUser = User::factory()->create();
+        $devUser->assignRole('dev');
+
+        $opd = Opd::create(['name' => 'BPBD', 'singkatan' => 'BPBD']);
+        $penugasan = Penugasan::create(['name' => 'TRC']);
+
+        $workShift = Shift::create([
+            'name' => 'P1',
+            'type' => 'shift',
+            'start_time' => '08:00:00',
+            'end_time' => '20:00:00',
+            'color' => '#10b981',
+        ]);
+        $offShift = Shift::create([
+            'name' => 'L',
+            'type' => 'off',
+            'keterangan' => 'OFF',
+            'color' => '#64748b',
+        ]);
+
+        // Tepat 7 hari jadwal di Nov penuh (7/7) dan 5/5 di 1-14 Des (tanpa jadwal lagi 15-31 Des)
+        $pSeven = Personnel::create([
+            'name' => 'Jadwal 7 Hari',
+            'opd_id' => $opd->id,
+            'penugasan_id' => $penugasan->id,
+            'email' => 'j7@example.com',
+            'password' => bcrypt('password'),
+            'attendance_type' => 'SCHEDULED',
+        ]);
+        seedScheduleAndAttendance($pSeven, $workShift, $offShift, '2026-11', workDays: 7, hadirDays: 7);
+        seedScheduleAndAttendance($pSeven, $workShift, $offShift, '2026-12', workDays: 5, hadirDays: 5);
+
+        // 8 hari jadwal di Nov penuh (8/8) dan 1/1 di Nov? cek 8/8 lolos
+        $pEight = Personnel::create([
+            'name' => 'Jadwal 8 Hari',
+            'opd_id' => $opd->id,
+            'penugasan_id' => $penugasan->id,
+            'email' => 'j8@example.com',
+            'password' => bcrypt('password'),
+            'attendance_type' => 'SCHEDULED',
+        ]);
+        seedScheduleAndAttendance($pEight, $workShift, $offShift, '2026-11', workDays: 8, hadirDays: 8);
+
+        $service = app(AmprahService::class);
+
+        // Cutoff 2026-12-14: Nov adalah bulan penuh (7/7 GAGAL, 8/8 LOLOS), Des terpotong cutoff (5/5 LOLOS)
+        $amprahCutoff = $service->generate('2026-11', '2026-12', $opd->id, 500000, 5, $devUser->id, minPersenKehadiran: 0.0, cutoffDate: '2026-12-14');
+
+        $itemSeven = $amprahCutoff->items->firstWhere('personnel_id', $pSeven->id);
+        expect($itemSeven->detail_bulan[0]['jadwal'])->toBe(7);
+        expect($itemSeven->detail_bulan[0]['lolos'])->toBeFalse();
+        expect($itemSeven->detail_bulan[1]['jadwal'])->toBe(5);
+        expect($itemSeven->detail_bulan[1]['lolos'])->toBeTrue();
+        expect($itemSeven->bulan_count)->toBe(1);
+
+        $itemEight = $amprahCutoff->items->firstWhere('personnel_id', $pEight->id);
+        expect($itemEight->detail_bulan[0]['jadwal'])->toBe(8);
+        expect($itemEight->detail_bulan[0]['lolos'])->toBeTrue();
+        expect($itemEight->bulan_count)->toBe(1);
+
+        // Cutoff 2026-12-31: Des menjadi bulan penuh sehingga 5/5 (<= 7) juga GAGAL
+        $amprahFull = $service->generate('2026-12', '2026-12', $opd->id, 500000, 5, $devUser->id, minPersenKehadiran: 0.0, cutoffDate: '2026-12-31');
+        expect($amprahFull->items->firstWhere('personnel_id', $pSeven->id)->bulan_count)->toBe(0);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
