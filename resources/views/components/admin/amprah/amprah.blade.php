@@ -536,19 +536,26 @@
                         </div>
                     </div>
 
-                    <div class="alert alert-info bg-info/10 border-info/30 text-xs py-3 rounded-xl">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                            class="stroke-info shrink-0 w-5 h-5">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <div>
-                            <b>Aturan Perhitungan:</b> Status absen yang dihitung adalah <b>HADIR, SAKIT, IZIN, dan CUTI</b>. Dalam 1 bulan,
-                            personel dihitung <b>1 Bulan</b> penuh jika jumlah kehadirannya <b>lebih dari setengah</b>
-                            jumlah jadwal kerjanya di bulan tersebut (jika tidak melebihi setengah, bulan itu tidak
-                            dihitung).
+                    @can('ampra-persen-min-kehadiran-edit')
+                        <div class="form-control">
+                            <label class="label py-1">
+                                <span class="label-text text-xs font-semibold">Minimal Kehadiran (%) <span
+                                        class="text-error">*</span></span>
+                                <span class="label-text-alt text-[11px] text-base-content/60">Default: 50 (&gt; 50%)</span>
+                            </label>
+                            <input type="number" min="0" max="100" step="1"
+                                wire:model="minPersenKehadiran" placeholder="50"
+                                class="input input-bordered w-full" />
+                            <label class="label py-1">
+                                <span class="label-text-alt text-[11px] text-base-content/60">
+                                    Isi <b>0</b> untuk meloloskan syarat &gt; 50% (kehadiran 0 &amp; personel fleksibel tetap tidak dihitung).
+                                </span>
+                            </label>
+                            @error('minPersenKehadiran')
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
                         </div>
-                    </div>
+                    @endcan
 
                     <div class="modal-action mt-4">
                         <button type="button" @click="closing = true; $wire.set('showCreateModal', false)"

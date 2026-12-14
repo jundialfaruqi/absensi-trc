@@ -30,8 +30,10 @@ class AmprahService
         ?string $subKegiatan = null,
         ?string $noRekeningBelanja = null,
         ?string $acara = null,
-        ?string $bulanLabel = null
+        ?string $bulanLabel = null,
+        float $minPersenKehadiran = 50.0
     ): Amprah {
+        $minPersen = round(max(0.0, min(100.0, $minPersenKehadiran)), 2);
         $start = Carbon::createFromFormat('Y-m', $startMonthYm)->startOfMonth();
         $end = Carbon::createFromFormat('Y-m', $endMonthYm)->startOfMonth();
 
@@ -128,6 +130,7 @@ class AmprahService
             $opdId,
             $hargaSatuan,
             $pajakPersen,
+            $minPersen,
             $createdByUserId,
             $personnels,
             $months,
@@ -142,12 +145,16 @@ class AmprahService
             foreach ($personnels as $personnel) {
                 $bulanCount = 0;
                 $detailBulan = [];
+                $isEligibleType = $personnel->attendance_type !== 'FLEXIBLE';
 
                 foreach ($months as $monthDate) {
                     $ym = $monthDate->format('Y-m');
-                    $jadwalCount = count($workingDatesByPersonnel[$personnel->id][$ym] ?? []);
-                    $hadirCount = count($hadirDatesByPersonnel[$personnel->id][$ym] ?? []);
-                    $lolos = $jadwalCount > 0 && ($hadirCount * 2) > $jadwalCount;
+                    $jadwalCount = $isEligibleType ? count($workingDatesByPersonnel[$personnel->id][$ym] ?? []) : 0;
+                    $hadirCount = $isEligibleType ? count($hadirDatesByPersonnel[$personnel->id][$ym] ?? []) : 0;
+                    $meetsThreshold = $minPersen >= 100
+                        ? $hadirCount >= $jadwalCount
+                        : ($hadirCount * 100) > ($jadwalCount * $minPersen);
+                    $lolos = $isEligibleType && $jadwalCount > 0 && $hadirCount > 0 && $meetsThreshold;
 
                     if ($lolos) {
                         $bulanCount++;
@@ -199,6 +206,7 @@ class AmprahService
                 'opd_id' => $opdId,
                 'harga_satuan' => $hargaSatuan,
                 'pajak_persen' => $pajakPersen,
+                'min_persen_kehadiran' => $minPersen,
                 'total_personnels' => count($itemsPayload),
                 'grand_total_jumlah' => round($grandJumlah, 2),
                 'grand_total_pajak' => round($grandPajak, 2),

@@ -49,6 +49,8 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
 
     public $pajakPersen = 5;
 
+    public $minPersenKehadiran = 50;
+
     // Detail & Delete state
     public ?int $detailAmprahId = null;
 
@@ -81,6 +83,11 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
         return Auth::user()?->hasAnyRole(['super-admin', 'dev']) ?? false;
     }
 
+    protected function canEditMinPersenKehadiran(): bool
+    {
+        return Auth::user()?->can('ampra-persen-min-kehadiran-edit') ?? false;
+    }
+
     protected function resetCreateForm(): void
     {
         $now = Carbon::now();
@@ -96,6 +103,7 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
             : (string) (Auth::user()?->opd()?->id ?? '');
         $this->hargaSatuan = 500000;
         $this->pajakPersen = 5;
+        $this->minPersenKehadiran = 50;
         $this->resetValidation();
     }
 
@@ -216,7 +224,9 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
 
     public function generateAndSave(AmprahService $amprahService): void
     {
-        $validated = $this->validate([
+        $canEditMinPersen = $this->canEditMinPersenKehadiran();
+
+        $rules = [
             'judul' => 'nullable|string|max:150',
             'kegiatan' => 'nullable|string|max:500',
             'subKegiatan' => 'nullable|string|max:500',
@@ -226,7 +236,9 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
             'endMonth' => 'required|date_format:Y-m|after_or_equal:startMonth',
             'hargaSatuan' => 'required|numeric|min:0',
             'pajakPersen' => 'required|numeric|min:0|max:100',
-        ], [
+        ];
+
+        $messages = [
             'startMonth.required' => 'Bulan awal wajib dipilih.',
             'endMonth.required' => 'Bulan akhir wajib dipilih.',
             'endMonth.after_or_equal' => 'Bulan akhir tidak boleh lebih kecil dari bulan awal.',
@@ -235,7 +247,21 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
             'pajakPersen.required' => 'Persentase pajak wajib diisi.',
             'pajakPersen.min' => 'Pajak minimal 0%.',
             'pajakPersen.max' => 'Pajak maksimal 100%.',
-        ]);
+        ];
+
+        if ($canEditMinPersen) {
+            $rules['minPersenKehadiran'] = 'required|numeric|min:0|max:100';
+            $messages['minPersenKehadiran.required'] = 'Persentase minimal kehadiran wajib diisi.';
+            $messages['minPersenKehadiran.numeric'] = 'Persentase minimal kehadiran harus berupa angka.';
+            $messages['minPersenKehadiran.min'] = 'Persentase minimal kehadiran minimal 0%.';
+            $messages['minPersenKehadiran.max'] = 'Persentase minimal kehadiran maksimal 100%.';
+        }
+
+        $validated = $this->validate($rules, $messages);
+
+        $minPersen = $canEditMinPersen
+            ? (float) $validated['minPersenKehadiran']
+            : 50.0;
 
         $opdId = $this->isSuperAdminOrDev()
             ? ($this->selectedOpdId !== '' ? (int) $this->selectedOpdId : null)
@@ -258,7 +284,8 @@ new #[Title('Ampra')] #[Layout('layouts::admin.app')] class extends Component
             kegiatan: $validated['kegiatan'] ?? null,
             subKegiatan: $validated['subKegiatan'] ?? null,
             noRekeningBelanja: $validated['noRekeningBelanja'] ?? null,
-            acara: $validated['acara'] ?? null
+            acara: $validated['acara'] ?? null,
+            minPersenKehadiran: $minPersen
         );
 
         $this->showCreateModal = false;

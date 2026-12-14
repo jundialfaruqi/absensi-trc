@@ -24,8 +24,11 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     Permission::firstOrCreate(['name' => 'amprah-lihat', 'guard_name' => 'web'], ['group' => 'Dokumentasi']);
     Permission::firstOrCreate(['name' => 'lihat-dokumentasi-konsumsi', 'guard_name' => 'web'], ['group' => 'Dokumentasi']);
+    Permission::firstOrCreate(['name' => 'ampra-persen-min-kehadiran-edit', 'guard_name' => 'web'], ['group' => 'Dokumentasi']);
     $superAdmin = Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web'], ['color' => '#ef4444']);
     $superAdmin->givePermissionTo(['amprah-lihat', 'lihat-dokumentasi-konsumsi']);
+    $devRole = Role::firstOrCreate(['name' => 'dev', 'guard_name' => 'web'], ['color' => '#8b5cf6']);
+    $devRole->givePermissionTo(['amprah-lihat', 'ampra-persen-min-kehadiran-edit']);
 });
 
 test('user without amprah-lihat permission cannot access amprah page or export', function () {
@@ -463,4 +466,138 @@ test('non super admin cannot download or delete amprah belonging to another OPD'
         ->test('admin::amprah')
         ->call('confirmDelete', $amprahOpdB->id)
         ->assertForbidden();
+});
+
+test('only users with ampra-persen-min-kehadiran-edit permission can view or override minimal kehadiran threshold', function () {
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole('super-admin');
+
+    $devUser = User::factory()->create();
+    $devUser->assignRole('dev');
+
+    $opd = Opd::create(['name' => 'Dinas Perhubungan', 'singkatan' => 'DISHUB']);
+    $penugasan = Penugasan::create(['name' => 'Operator']);
+
+    $workShift = Shift::create([
+        'name' => 'P1',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '20:00:00',
+        'color' => '#10b981',
+    ]);
+    $offShift = Shift::create([
+        'name' => 'L',
+        'type' => 'off',
+        'keterangan' => 'OFF',
+        'color' => '#64748b',
+    ]);
+
+    $p = Personnel::create([
+        'name' => 'Personel 10 Persen',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 'p10@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+    seedScheduleAndAttendance($p, $workShift, $offShift, '2026-12', workDays: 20, hadirDays: 2);
+
+    // Super admin tanpa permission khusus tidak melihat input & override dipaksa balik ke 50%
+    Livewire::actingAs($superAdmin)
+        ->test('admin::amprah')
+        ->call('openCreateModal')
+        ->assertDontSee('Minimal Kehadiran (%)')
+        ->set('startMonth', '2026-12')
+        ->set('endMonth', '2026-12')
+        ->set('selectedOpdId', (string) $opd->id)
+        ->set('minPersenKehadiran', 0)
+        ->call('generateAndSave')
+        ->assertHasNoErrors();
+
+    $amprahDefault = Amprah::with('items')->latest('id')->firstOrFail();
+    expect($amprahDefault->min_persen_kehadiran)->toBe(50.0);
+    expect($amprahDefault->items->firstWhere('personnel_id', $p->id)->bulan_count)->toBe(0);
+
+    // Role dev memiliki permission ampra-persen-min-kehadiran-edit dan melihat field dengan default 50
+    Livewire::actingAs($devUser)
+        ->test('admin::amprah')
+        ->call('openCreateModal')
+        ->assertSee('Minimal Kehadiran (%)')
+        ->assertSet('minPersenKehadiran', 50);
+});
+
+test('dev setting min threshold to 0 passes scheduled personnel with >= 1 attendance while excluding 0 attendance and flexible personnel', function () {
+    $devUser = User::factory()->create();
+    $devUser->assignRole('dev');
+
+    $opd = Opd::create(['name' => 'Satpol PP', 'singkatan' => 'SATPOLPP']);
+    $penugasan = Penugasan::create(['name' => 'Patroli']);
+
+    $workShift = Shift::create([
+        'name' => 'P1',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '20:00:00',
+        'color' => '#10b981',
+    ]);
+    $offShift = Shift::create([
+        'name' => 'L',
+        'type' => 'off',
+        'keterangan' => 'OFF',
+        'color' => '#64748b',
+    ]);
+
+    $scheduledOneHadir = Personnel::create([
+        'name' => 'Scheduled 1 Hadir',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 's1@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+    $scheduledZeroHadir = Personnel::create([
+        'name' => 'Scheduled 0 Hadir',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 's0@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'SCHEDULED',
+    ]);
+    $flexiblePersonnel = Personnel::create([
+        'name' => 'Personel Fleksibel',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'email' => 'flex@example.com',
+        'password' => bcrypt('password'),
+        'attendance_type' => 'FLEXIBLE',
+    ]);
+
+    seedScheduleAndAttendance($scheduledOneHadir, $workShift, $offShift, '2026-12', workDays: 20, hadirDays: 1);
+    seedScheduleAndAttendance($scheduledZeroHadir, $workShift, $offShift, '2026-12', workDays: 20, hadirDays: 0);
+    seedScheduleAndAttendance($flexiblePersonnel, $workShift, $offShift, '2026-12', workDays: 20, hadirDays: 20);
+
+    $component = Livewire::actingAs($devUser)
+        ->test('admin::amprah')
+        ->call('openCreateModal')
+        ->set('startMonth', '2026-12')
+        ->set('endMonth', '2026-12')
+        ->set('selectedOpdId', (string) $opd->id)
+        ->set('hargaSatuan', 500000)
+        ->set('pajakPersen', 5)
+        ->set('minPersenKehadiran', 0)
+        ->call('generateAndSave')
+        ->assertHasNoErrors();
+
+    $amprah = Amprah::with('items')->latest('id')->firstOrFail();
+    expect($amprah->min_persen_kehadiran)->toBe(0.0);
+    expect($amprah->items->firstWhere('personnel_id', $scheduledOneHadir->id)->bulan_count)->toBe(1);
+    expect($amprah->items->firstWhere('personnel_id', $scheduledZeroHadir->id)->bulan_count)->toBe(0);
+    expect($amprah->items->firstWhere('personnel_id', $flexiblePersonnel->id)->bulan_count)->toBe(0);
+    expect($amprah->grand_total_jumlah)->toBe(500000.0);
+
+    $component->call('openDetailModal', $amprah->id)
+        ->assertSee('Scheduled 1 Hadir')
+        ->assertDontSee('Scheduled 0 Hadir')
+        ->assertDontSee('Personel Fleksibel')
+        ->assertDontSee('Min. Hadir:');
 });
