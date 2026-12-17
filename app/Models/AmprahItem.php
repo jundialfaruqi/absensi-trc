@@ -14,6 +14,7 @@ class AmprahItem extends Model
         'amprah_id',
         'personnel_id',
         'nama',
+        'nik',
         'jabatan',
         'opd_nama',
         'bulan_count',

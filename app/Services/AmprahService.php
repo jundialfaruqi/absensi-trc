@@ -193,6 +193,7 @@ class AmprahService
                 $itemsPayload[] = [
                     'personnel_id' => $personnel->id,
                     'nama' => $personnel->name,
+                    'nik' => $personnel->nik,
                     'jabatan' => $personnel->penugasan?->name ?? '-',
                     'opd_nama' => $personnel->opd?->singkatan ?: ($personnel->opd?->name ?? '-'),
                     'bulan_count' => $bulanCount,

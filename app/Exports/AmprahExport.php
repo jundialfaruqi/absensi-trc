@@ -5,18 +5,34 @@ namespace App\Exports;
 use App\Models\Amprah;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
+class AmprahExport extends DefaultValueBinder implements FromArray, WithColumnWidths, WithCustomValueBinder, WithEvents, WithTitle
 {
     public function __construct(protected Amprah $amprah)
     {
-        $this->amprah->loadMissing('items');
+        $this->amprah->loadMissing(['items.personnel']);
+    }
+
+    public function bindValue(Cell $cell, $value): bool
+    {
+        if ($cell->getColumn() === 'D' && $cell->getRow() >= 12 && $value !== null && $value !== '') {
+            $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
     }
 
     public function title(): string
@@ -63,6 +79,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
             'No.',
             'NAMA',
             '',
+            'NIK',
             'JABATAN DALAM TIM',
             'INSTANSI',
             'SATUAN',
@@ -86,13 +103,14 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
             '4',
             '5',
             '6',
-            '',
             '7',
-            '8',
             '',
+            '8',
             '9',
+            '',
             '10',
             '11',
+            '12',
             '',
         ];
 
@@ -102,21 +120,23 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
             $no = $index + 1;
             $r = 12 + $index;
             $signatureText = "{$no} .....................";
+            $nik = trim((string) ($item->nik ?: $item->personnel?->nik)) ?: '-';
 
             $rows[] = [
                 $no,
                 $item->nama,
                 '',
+                $nik,
                 $item->jabatan ?: '-',
                 $item->opd_nama ?: '-',
                 (float) $item->harga_satuan,
                 (int) $item->bulan_count,
                 'bln',
-                "=F{$r}*G{$r}",
+                "=G{$r}*H{$r}",
                 (float) $item->pajak_persen,
                 '%',
-                "=I{$r}*J{$r}/100",
-                "=I{$r}-L{$r}",
+                "=J{$r}*K{$r}/100",
+                "=J{$r}-M{$r}",
                 $no % 2 === 1 ? $signatureText : '',
                 $no % 2 === 0 ? $signatureText : '',
             ];
@@ -134,11 +154,12 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                 '',
                 '',
                 '',
-                "=SUM(I12:I{$lastDataRow})",
+                '',
+                "=SUM(J12:J{$lastDataRow})",
                 '',
                 '',
-                "=SUM(L12:L{$lastDataRow})",
                 "=SUM(M12:M{$lastDataRow})",
+                "=SUM(N12:N{$lastDataRow})",
                 '',
                 '',
             ];
@@ -154,17 +175,18 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
             'B' => 20,
             'C' => 14,
             'D' => 20,
-            'E' => 16,
+            'E' => 20,
             'F' => 16,
-            'G' => 7,
+            'G' => 16,
             'H' => 7,
-            'I' => 18,
-            'J' => 6,
-            'K' => 5,
-            'L' => 17,
-            'M' => 20,
-            'N' => 18,
+            'I' => 7,
+            'J' => 18,
+            'K' => 6,
+            'L' => 5,
+            'M' => 17,
+            'N' => 20,
             'O' => 18,
+            'P' => 18,
         ];
     }
 
@@ -178,18 +200,18 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                 $highestRow = $itemCount > 0 ? $lastDataRow + 1 : 11;
 
                 // Title & metadata merges
-                $sheet->mergeCells('A2:O2');
+                $sheet->mergeCells('A2:P2');
                 foreach (range(4, 8) as $metaRow) {
                     $sheet->mergeCells("A{$metaRow}:B{$metaRow}");
-                    $sheet->mergeCells("C{$metaRow}:O{$metaRow}");
+                    $sheet->mergeCells("C{$metaRow}:P{$metaRow}");
                 }
 
                 // Table heading merges (rows 10 & 11)
                 foreach ([10, 11] as $hdrRow) {
                     $sheet->mergeCells("B{$hdrRow}:C{$hdrRow}");
-                    $sheet->mergeCells("G{$hdrRow}:H{$hdrRow}");
-                    $sheet->mergeCells("J{$hdrRow}:K{$hdrRow}");
-                    $sheet->mergeCells("N{$hdrRow}:O{$hdrRow}");
+                    $sheet->mergeCells("H{$hdrRow}:I{$hdrRow}");
+                    $sheet->mergeCells("K{$hdrRow}:L{$hdrRow}");
+                    $sheet->mergeCells("O{$hdrRow}:P{$hdrRow}");
                 }
 
                 // Title styling (row 2)
@@ -206,7 +228,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                 $sheet->getRowDimension(9)->setRowHeight(10);
 
                 // Metadata rows styling (rows 4-8)
-                $sheet->getStyle('A4:O8')->applyFromArray([
+                $sheet->getStyle('A4:P8')->applyFromArray([
                     'font' => ['size' => 10],
                     'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
                 ]);
@@ -216,7 +238,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                 }
 
                 // Header rows styling (rows 10-11)
-                $sheet->getStyle('A10:O11')->applyFromArray([
+                $sheet->getStyle('A10:P11')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 10],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_CENTER,
@@ -232,7 +254,7 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                 $sheet->getRowDimension(11)->setRowHeight(18);
 
                 // Table borders (rows 10..highestRow)
-                $sheet->getStyle("A10:O{$highestRow}")->applyFromArray([
+                $sheet->getStyle("A10:P{$highestRow}")->applyFromArray([
                     'borders' => [
                         'allBorders' => [
                             'borderStyle' => Border::BORDER_THIN,
@@ -249,18 +271,18 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                         $sheet->getRowDimension($row)->setRowHeight(30);
                     }
 
-                    $sheet->getStyle("A12:M{$lastDataRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+                    $sheet->getStyle("A12:N{$lastDataRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
                     $sheet->getStyle("A12:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("B12:C{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-                    $sheet->getStyle("D12:E{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("F12:F{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("G12:H{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("I12:I{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("J12:K{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("L12:M{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("D12:F{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("G12:G{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("H12:I{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("J12:J{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("K12:L{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("M12:N{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                     // Signature columns bottom-left aligned
-                    $sheet->getStyle("N12:O{$lastDataRow}")->applyFromArray([
+                    $sheet->getStyle("O12:P{$lastDataRow}")->applyFromArray([
                         'alignment' => [
                             'horizontal' => Alignment::HORIZONTAL_LEFT,
                             'vertical' => Alignment::VERTICAL_BOTTOM,
@@ -268,20 +290,21 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                     ]);
 
                     // Number formats
-                    $sheet->getStyle("F12:F{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
-                    $sheet->getStyle("G12:G{$lastDataRow}")->getNumberFormat()->setFormatCode('0');
-                    $sheet->getStyle("I12:I{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
-                    $sheet->getStyle("J12:J{$lastDataRow}")->getNumberFormat()->setFormatCode($pajakNumFormat);
-                    $sheet->getStyle("L12:M{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+                    $sheet->getStyle("D12:D{$lastDataRow}")->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+                    $sheet->getStyle("G12:G{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+                    $sheet->getStyle("H12:H{$lastDataRow}")->getNumberFormat()->setFormatCode('0');
+                    $sheet->getStyle("J12:J{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+                    $sheet->getStyle("K12:K{$lastDataRow}")->getNumberFormat()->setFormatCode($pajakNumFormat);
+                    $sheet->getStyle("M12:N{$lastDataRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
 
                     // Total row
                     $totalRow = $highestRow;
-                    $sheet->mergeCells("A{$totalRow}:H{$totalRow}");
-                    $sheet->mergeCells("J{$totalRow}:K{$totalRow}");
-                    $sheet->mergeCells("N{$totalRow}:O{$totalRow}");
+                    $sheet->mergeCells("A{$totalRow}:I{$totalRow}");
+                    $sheet->mergeCells("K{$totalRow}:L{$totalRow}");
+                    $sheet->mergeCells("O{$totalRow}:P{$totalRow}");
                     $sheet->getRowDimension($totalRow)->setRowHeight(22);
 
-                    $sheet->getStyle("A{$totalRow}:O{$totalRow}")->applyFromArray([
+                    $sheet->getStyle("A{$totalRow}:P{$totalRow}")->applyFromArray([
                         'font' => ['bold' => true],
                         'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
                         'fill' => [
@@ -290,10 +313,10 @@ class AmprahExport implements FromArray, WithColumnWidths, WithEvents, WithTitle
                         ],
                     ]);
                     $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("I{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("L{$totalRow}:M{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("I{$totalRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
-                    $sheet->getStyle("L{$totalRow}:M{$totalRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+                    $sheet->getStyle("J{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("M{$totalRow}:N{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("J{$totalRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+                    $sheet->getStyle("M{$totalRow}:N{$totalRow}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
                 }
             },
         ];
