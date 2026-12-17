@@ -28,6 +28,7 @@ class AmprahExport extends DefaultValueBinder implements FromArray, WithColumnWi
     {
         if ($cell->getColumn() === 'D' && $cell->getRow() >= 12 && $value !== null && $value !== '') {
             $cell->setValueExplicit((string) $value, DataType::TYPE_STRING);
+            $cell->getIgnoredErrors()->setNumberStoredAsText(true);
 
             return true;
         }

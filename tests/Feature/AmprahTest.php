@@ -311,6 +311,7 @@ test('amprah counts a month only when HADIR strictly exceeds half of working sch
         expect($sheet->getCell('B12')->getValue())->toBe('si A');
         expect($sheet->getCell('D12')->getValue())->toBe('1471012304950001');
         expect($sheet->getCell('D12')->getDataType())->toBe(DataType::TYPE_STRING);
+        expect($sheet->getCell('D12')->getIgnoredErrors()->getNumberStoredAsText())->toBeTrue();
         expect($sheet->getCell('E12')->getValue())->toBe('Call Taker');
         expect($sheet->getCell('F12')->getValue())->toBe('DINSOS');
         expect($sheet->getCell('G12')->getFormattedValue())->toStartWith('Rp ');
