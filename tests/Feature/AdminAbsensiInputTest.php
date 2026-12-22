@@ -74,6 +74,7 @@ test('authorized user sees form immediately without tracking classes and sidebar
     expect($componentHtml)->not->toContain('tracking-wide');
     expect($componentHtml)->not->toContain('tracking-tight');
     expect($componentHtml)->toContain(':disabled="useProfilePhoto"');
+    expect($componentHtml)->toContain('randomPointWithinRadius');
 });
 
 test('scheduled personnel without active shift is blocked until shift is selected, then saves jadwal and absensi', function () {

@@ -714,11 +714,44 @@
                             this.recomputeStatusPulang();
                         },
 
+                        randomPointWithinRadius(centerLat, centerLng, radiusMeter) {
+                            const latNum = parseFloat(centerLat);
+                            const lngNum = parseFloat(centerLng);
+                            if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) {
+                                return { lat: '', lng: '' };
+                            }
+
+                            const radius = Math.max(0, Number(radiusMeter) || 0);
+                            const maxDist = radius * 0.9;
+                            if (maxDist <= 0.1) {
+                                return { lat: latNum.toFixed(8), lng: lngNum.toFixed(8) };
+                            }
+
+                            const minDist = Math.min(1, maxDist * 0.5);
+                            const distance = minDist + (maxDist - minDist) * Math.sqrt(Math.random());
+                            const angle = Math.random() * 2 * Math.PI;
+                            const earthRadius = 6371000;
+
+                            const dLat = ((distance * Math.cos(angle)) / earthRadius) * (180 / Math.PI);
+                            const cosLat = Math.max(0.01, Math.cos((latNum * Math.PI) / 180));
+                            const dLng = ((distance * Math.sin(angle)) / (earthRadius * cosLat)) * (180 / Math.PI);
+
+                            return {
+                                lat: (latNum + dLat).toFixed(8),
+                                lng: (lngNum + dLng).toFixed(8),
+                            };
+                        },
+
                         onKantorChanged(val) {
                             const found = this.kantors.find((k) => String(k.id) === String(val));
                             if (found) {
-                                this.lat = found.latitude;
-                                this.lng = found.longitude;
+                                const coords = this.randomPointWithinRadius(
+                                    found.latitude,
+                                    found.longitude,
+                                    found.radius_meter
+                                );
+                                this.lat = coords.lat;
+                                this.lng = coords.lng;
                             } else {
                                 this.lat = '';
                                 this.lng = '';
