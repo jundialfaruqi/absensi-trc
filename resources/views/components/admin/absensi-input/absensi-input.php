@@ -44,9 +44,13 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
     public int|string|null $kantorId = null;
 
-    public ?string $lat = null;
+    public ?string $latMasuk = null;
 
-    public ?string $lng = null;
+    public ?string $lngMasuk = null;
+
+    public ?string $latPulang = null;
+
+    public ?string $lngPulang = null;
 
     public bool $useProfilePhoto = true;
 
@@ -122,6 +126,7 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
                     'kantor_name' => $p->kantor?->name,
                     'kantor_lat' => $p->kantor?->latitude !== null ? (string) $p->kantor->latitude : null,
                     'kantor_lng' => $p->kantor?->longitude !== null ? (string) $p->kantor->longitude : null,
+                    'kantor_radius' => $p->kantor?->radius_meter !== null ? (int) $p->kantor->radius_meter : 0,
                     'has_foto' => ! empty($p->foto),
                     'foto_url' => $p->foto ? asset('storage/'.$p->foto) : null,
                     'device_name' => $deviceName ?: 'Mobile Personel',
@@ -176,11 +181,22 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         return (int) Setting::get('absensi_masuk_toleransi', 30);
     }
 
-    public function selectPersonnel(?int $personnelId): void
-    {
+    public function selectPersonnel(
+        ?int $personnelId,
+        ?string $presetLatMasuk = null,
+        ?string $presetLngMasuk = null,
+        ?string $presetLatPulang = null,
+        ?string $presetLngPulang = null
+    ): void {
         $this->personnelId = $personnelId;
         $this->resetErrorBag();
-        $this->loadTargetContext(resetLocation: true);
+        $this->loadTargetContext(
+            resetLocation: true,
+            presetLatMasuk: $presetLatMasuk,
+            presetLngMasuk: $presetLngMasuk,
+            presetLatPulang: $presetLatPulang,
+            presetLngPulang: $presetLngPulang
+        );
     }
 
     public function updatedTanggal(): void
@@ -191,8 +207,13 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         }
     }
 
-    public function loadTargetContext(bool $resetLocation = false): void
-    {
+    public function loadTargetContext(
+        bool $resetLocation = false,
+        ?string $presetLatMasuk = null,
+        ?string $presetLngMasuk = null,
+        ?string $presetLatPulang = null,
+        ?string $presetLngPulang = null
+    ): void {
         if (! $this->personnelId || ! $this->tanggal) {
             $this->needsShiftSelection = false;
             $this->activeJadwalStatus = 'NONE';
@@ -220,8 +241,12 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
         if ($resetLocation) {
             $this->kantorId = $personnel->kantor_id;
-            $this->lat = $personnel->kantor?->latitude !== null ? (string) $personnel->kantor->latitude : null;
-            $this->lng = $personnel->kantor?->longitude !== null ? (string) $personnel->kantor->longitude : null;
+            $masukCoords = $this->resolveInitialSessionCoords($personnel->kantor, $presetLatMasuk, $presetLngMasuk);
+            $pulangCoords = $this->resolveInitialSessionCoords($personnel->kantor, $presetLatPulang, $presetLngPulang);
+            $this->latMasuk = $masukCoords['lat'];
+            $this->lngMasuk = $masukCoords['lng'];
+            $this->latPulang = $pulangCoords['lat'];
+            $this->lngPulang = $pulangCoords['lng'];
         }
 
         $jadwal = Jadwal::with('shift')
@@ -314,9 +339,92 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             'statusMasuk' => $this->statusMasuk,
             'statusPulang' => $this->statusPulang,
             'kantorId' => $this->kantorId,
-            'lat' => $this->lat,
-            'lng' => $this->lng,
+            'latMasuk' => $this->latMasuk,
+            'lngMasuk' => $this->lngMasuk,
+            'latPulang' => $this->latPulang,
+            'lngPulang' => $this->lngPulang,
         ]);
+    }
+
+    private function resolveInitialSessionCoords(?Kantor $kantor, ?string $presetLat, ?string $presetLng): array
+    {
+        if (is_numeric($presetLat) && is_numeric($presetLng)) {
+            return ['lat' => (string) $presetLat, 'lng' => (string) $presetLng];
+        }
+
+        if ($kantor?->latitude !== null && $kantor?->longitude !== null) {
+            return $this->randomPointWithinRadius(
+                $kantor->latitude,
+                $kantor->longitude,
+                $kantor->radius_meter
+            );
+        }
+
+        return ['lat' => null, 'lng' => null];
+    }
+
+    private function resolveSessionCoordinates(?Kantor $kantor, ?string $latInput, ?string $lngInput): array
+    {
+        $lat = ($latInput !== null && $latInput !== '')
+            ? (float) $latInput
+            : ($kantor?->latitude !== null ? (float) $kantor->latitude : null);
+
+        $lng = ($lngInput !== null && $lngInput !== '')
+            ? (float) $lngInput
+            : ($kantor?->longitude !== null ? (float) $kantor->longitude : null);
+
+        $isWithinRadius = null;
+        $jarakMeter = null;
+        if ($kantor && $lat !== null && $lng !== null) {
+            $jarak = $kantor->hitungJarak($lat, $lng);
+            $jarakMeter = (int) round($jarak);
+            $isWithinRadius = $jarak <= $kantor->radius_meter;
+        }
+
+        return [
+            'lat' => $lat,
+            'lng' => $lng,
+            'jarak_meter' => $jarakMeter,
+            'is_within_radius' => $isWithinRadius,
+        ];
+    }
+
+    /**
+     * Generate a random coordinate within 10% of the office radius.
+     */
+    private function randomPointWithinRadius(float|string|null $centerLat, float|string|null $centerLng, int|float|null $radiusMeter): array
+    {
+        if ($centerLat === null || $centerLat === '' || $centerLng === null || $centerLng === '') {
+            return ['lat' => null, 'lng' => null];
+        }
+
+        $latNum = (float) $centerLat;
+        $lngNum = (float) $centerLng;
+        $radius = max(0.0, (float) ($radiusMeter ?? 0));
+        $maxDist = $radius * 0.1;
+
+        if ($maxDist <= 0.1) {
+            return [
+                'lat' => number_format($latNum, 8, '.', ''),
+                'lng' => number_format($lngNum, 8, '.', ''),
+            ];
+        }
+
+        $minDist = min(1.0, $maxDist * 0.5);
+        $unitRand = mt_rand() / mt_getrandmax();
+        $angleRand = mt_rand() / mt_getrandmax();
+        $distance = $minDist + ($maxDist - $minDist) * sqrt($unitRand);
+        $angle = $angleRand * 2 * M_PI;
+        $earthRadius = 6371000.0;
+
+        $dLat = (($distance * cos($angle)) / $earthRadius) * (180 / M_PI);
+        $cosLat = max(0.01, cos(deg2rad($latNum)));
+        $dLng = (($distance * sin($angle)) / ($earthRadius * $cosLat)) * (180 / M_PI);
+
+        return [
+            'lat' => number_format($latNum + $dLat, 8, '.', ''),
+            'lng' => number_format($lngNum + $dLng, 8, '.', ''),
+        ];
     }
 
     public function updatedFotoMasuk(): void
@@ -373,8 +481,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         $this->statusMasuk = 'HADIR';
         $this->statusPulang = 'HADIR';
         $this->kantorId = null;
-        $this->lat = null;
-        $this->lng = null;
+        $this->latMasuk = null;
+        $this->lngMasuk = null;
+        $this->latPulang = null;
+        $this->lngPulang = null;
         $this->useProfilePhoto = true;
         $this->fotoMasuk = null;
         $this->fotoPulang = null;
@@ -403,8 +513,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             'tanggal' => ['required', 'date'],
             'sesi' => ['required', 'in:masuk,pulang,keduanya'],
             'kantorId' => ['nullable', 'integer', 'exists:kantors,id'],
-            'lat' => ['nullable', 'numeric', 'between:-90,90'],
-            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'latMasuk' => ['nullable', 'numeric', 'between:-90,90'],
+            'lngMasuk' => ['nullable', 'numeric', 'between:-180,180'],
+            'latPulang' => ['nullable', 'numeric', 'between:-90,90'],
+            'lngPulang' => ['nullable', 'numeric', 'between:-180,180'],
             'keterangan' => ['nullable', 'string', 'max:500'],
         ];
 
@@ -484,21 +596,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             ? Kantor::when($opdId, fn ($q) => $q->where('opd_id', $opdId))->find($this->kantorId)
             : $personnel->kantor;
 
-        $resolvedLat = ($this->lat !== null && $this->lat !== '')
-            ? (float) $this->lat
-            : ($kantor?->latitude !== null ? (float) $kantor->latitude : null);
-
-        $resolvedLng = ($this->lng !== null && $this->lng !== '')
-            ? (float) $this->lng
-            : ($kantor?->longitude !== null ? (float) $kantor->longitude : null);
-
-        $isWithinRadius = null;
-        $jarakMeter = null;
-        if ($kantor && $resolvedLat !== null && $resolvedLng !== null) {
-            $jarak = $kantor->hitungJarak($resolvedLat, $resolvedLng);
-            $jarakMeter = (int) round($jarak);
-            $isWithinRadius = $jarak <= $kantor->radius_meter;
-        }
+        $masukCoords = $this->resolveSessionCoordinates($kantor, $this->latMasuk, $this->lngMasuk);
+        $pulangCoords = $this->resolveSessionCoordinates($kantor, $this->latPulang, $this->lngPulang);
 
         // Resolusi Device Terdaftar Personel (sama persis seperti real mobile upload)
         $registeredDevice = Device::where('personnel_id', $personnel->id)
@@ -523,10 +622,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             $targetDate,
             $jadwal,
             $kantor,
-            $resolvedLat,
-            $resolvedLng,
-            $isWithinRadius,
-            $jarakMeter,
+            $masukCoords,
+            $pulangCoords,
             $platform,
             $deviceName,
             $uniqueDeviceId
@@ -561,10 +658,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
                 if ($fotoMasukPath !== null) {
                     $absensi->foto_masuk = $fotoMasukPath;
                 }
-                $absensi->lat_masuk = $resolvedLat;
-                $absensi->lng_masuk = $resolvedLng;
-                $absensi->is_within_radius = $isWithinRadius;
-                $absensi->jarak_meter = $jarakMeter;
+                $absensi->lat_masuk = $masukCoords['lat'];
+                $absensi->lng_masuk = $masukCoords['lng'];
+                $absensi->is_within_radius = $masukCoords['is_within_radius'];
+                $absensi->jarak_meter = $masukCoords['jarak_meter'];
                 $absensi->platform_masuk = $platform;
                 $absensi->device_name_masuk = $deviceName;
                 $absensi->unique_device_id_masuk = $uniqueDeviceId;
@@ -590,10 +687,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
                 if ($fotoPulangPath !== null) {
                     $absensi->foto_pulang = $fotoPulangPath;
                 }
-                $absensi->lat_pulang = $resolvedLat;
-                $absensi->lng_pulang = $resolvedLng;
-                $absensi->is_within_radius_pulang = $isWithinRadius;
-                $absensi->jarak_meter_pulang = $jarakMeter;
+                $absensi->lat_pulang = $pulangCoords['lat'];
+                $absensi->lng_pulang = $pulangCoords['lng'];
+                $absensi->is_within_radius_pulang = $pulangCoords['is_within_radius'];
+                $absensi->jarak_meter_pulang = $pulangCoords['jarak_meter'];
                 $absensi->platform_pulang = $platform;
                 $absensi->device_name_pulang = $deviceName;
                 $absensi->unique_device_id_pulang = $uniqueDeviceId;

@@ -265,7 +265,7 @@
                         </div>
 
                         {{-- Lokasi Kantor --}}
-                        <div class="form-control w-full">
+                        <div class="form-control w-full md:col-span-2">
                             <label class="label mb-1 px-1">
                                 <span class="label-text text-sm font-medium text-base-content">
                                     Lokasi Kantor
@@ -283,23 +283,58 @@
                             @enderror
                         </div>
 
-                        {{-- Koordinat GPS --}}
-                        <div class="form-control w-full">
-                            <label class="label mb-1 px-1">
+                        {{-- Koordinat GPS Masuk --}}
+                        <div x-show="sesi === 'masuk' || sesi === 'keduanya'" class="form-control w-full">
+                            <label class="label mb-1 px-1 flex justify-between items-center">
                                 <span class="label-text text-sm font-medium text-base-content">
-                                    Koordinat (Lat, Lng)
+                                    Koordinat Masuk (Lat, Lng)
                                 </span>
+                                <button type="button" x-show="resolveActiveKantorCoords()"
+                                    @click="randomizeSessionCoords('masuk')"
+                                    class="link link-hover text-xs text-base-content/60">Acak</button>
                             </label>
                             <div class="grid grid-cols-2 gap-2">
-                                <input type="text" x-model="lat" placeholder="Latitude"
-                                    class="input input-bordered w-full text-sm @error('lat') input-error @enderror">
-                                <input type="text" x-model="lng" placeholder="Longitude"
-                                    class="input input-bordered w-full text-sm @error('lng') input-error @enderror">
+                                <input type="text" x-model="latMasuk" placeholder="Latitude Masuk"
+                                    class="input input-bordered w-full text-sm @error('latMasuk') input-error @enderror">
+                                <input type="text" x-model="lngMasuk" placeholder="Longitude Masuk"
+                                    class="input input-bordered w-full text-sm @error('lngMasuk') input-error @enderror">
                             </div>
-                            @error('lat')
+                            <span x-show="distanceMeta('masuk')"
+                                class="text-xs mt-1 px-1"
+                                :class="distanceMeta('masuk')?.outside ? 'text-error font-medium' : 'text-base-content/60'"
+                                x-text="distanceMeta('masuk')?.text || ''"></span>
+                            @error('latMasuk')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
                             @enderror
-                            @error('lng')
+                            @error('lngMasuk')
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
+                        </div>
+
+                        {{-- Koordinat GPS Pulang --}}
+                        <div x-show="sesi === 'pulang' || sesi === 'keduanya'" class="form-control w-full">
+                            <label class="label mb-1 px-1 flex justify-between items-center">
+                                <span class="label-text text-sm font-medium text-base-content">
+                                    Koordinat Pulang (Lat, Lng)
+                                </span>
+                                <button type="button" x-show="resolveActiveKantorCoords()"
+                                    @click="randomizeSessionCoords('pulang')"
+                                    class="link link-hover text-xs text-base-content/60">Acak</button>
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" x-model="latPulang" placeholder="Latitude Pulang"
+                                    class="input input-bordered w-full text-sm @error('latPulang') input-error @enderror">
+                                <input type="text" x-model="lngPulang" placeholder="Longitude Pulang"
+                                    class="input input-bordered w-full text-sm @error('lngPulang') input-error @enderror">
+                            </div>
+                            <span x-show="distanceMeta('pulang')"
+                                class="text-xs mt-1 px-1"
+                                :class="distanceMeta('pulang')?.outside ? 'text-error font-medium' : 'text-base-content/60'"
+                                x-text="distanceMeta('pulang')?.text || ''"></span>
+                            @error('latPulang')
+                                <span class="text-error text-xs mt-1">{{ $message }}</span>
+                            @enderror
+                            @error('lngPulang')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
                             @enderror
                         </div>
@@ -613,8 +648,10 @@
                         statusMasuk: @entangle('statusMasuk'),
                         statusPulang: @entangle('statusPulang'),
                         kantorId: @entangle('kantorId'),
-                        lat: @entangle('lat'),
-                        lng: @entangle('lng'),
+                        latMasuk: @entangle('latMasuk'),
+                        lngMasuk: @entangle('lngMasuk'),
+                        latPulang: @entangle('latPulang'),
+                        lngPulang: @entangle('lngPulang'),
                         useProfilePhoto: @entangle('useProfilePhoto'),
                         keterangan: @entangle('keterangan'),
 
@@ -659,9 +696,14 @@
                             this.searchQuery = p.name;
                             this.dropdownOpen = false;
                             this.kantorId = p.kantor_id ? String(p.kantor_id) : '';
-                            this.lat = p.kantor_lat || '';
-                            this.lng = p.kantor_lng || '';
-                            this.$wire.selectPersonnel(p.id);
+                            this.assignRandomCoords(p.kantor_lat, p.kantor_lng, p.kantor_radius || 0);
+                            this.$wire.selectPersonnel(
+                                p.id,
+                                this.latMasuk || null,
+                                this.lngMasuk || null,
+                                this.latPulang || null,
+                                this.lngPulang || null
+                            );
                         },
 
                         clearPersonnel() {
@@ -680,8 +722,10 @@
                             if (payload.statusMasuk !== undefined) this.statusMasuk = payload.statusMasuk || 'HADIR';
                             if (payload.statusPulang !== undefined) this.statusPulang = payload.statusPulang || 'HADIR';
                             if (payload.kantorId !== undefined) this.kantorId = payload.kantorId ? String(payload.kantorId) : '';
-                            if (payload.lat !== undefined) this.lat = payload.lat || '';
-                            if (payload.lng !== undefined) this.lng = payload.lng || '';
+                            if (payload.latMasuk !== undefined) this.latMasuk = payload.latMasuk || '';
+                            if (payload.lngMasuk !== undefined) this.lngMasuk = payload.lngMasuk || '';
+                            if (payload.latPulang !== undefined) this.latPulang = payload.latPulang || '';
+                            if (payload.lngPulang !== undefined) this.lngPulang = payload.lngPulang || '';
                         },
 
                         activeShiftTimes() {
@@ -722,7 +766,7 @@
                             }
 
                             const radius = Math.max(0, Number(radiusMeter) || 0);
-                            const maxDist = radius * 0.9;
+                            const maxDist = radius * 0.1;
                             if (maxDist <= 0.1) {
                                 return { lat: latNum.toFixed(8), lng: lngNum.toFixed(8) };
                             }
@@ -742,19 +786,97 @@
                             };
                         },
 
+                        assignRandomCoords(centerLat, centerLng, radiusMeter) {
+                            if (centerLat !== null && centerLat !== undefined && centerLat !== '' &&
+                                centerLng !== null && centerLng !== undefined && centerLng !== '') {
+                                const masuk = this.randomPointWithinRadius(centerLat, centerLng, radiusMeter);
+                                const pulang = this.randomPointWithinRadius(centerLat, centerLng, radiusMeter);
+                                this.latMasuk = masuk.lat;
+                                this.lngMasuk = masuk.lng;
+                                this.latPulang = pulang.lat;
+                                this.lngPulang = pulang.lng;
+                            } else {
+                                this.latMasuk = '';
+                                this.lngMasuk = '';
+                                this.latPulang = '';
+                                this.lngPulang = '';
+                            }
+                        },
+
+                        resolveActiveKantorCoords() {
+                            if (this.kantorId) {
+                                const found = this.kantors.find((k) => String(k.id) === String(this.kantorId));
+                                if (found) {
+                                    return {
+                                        lat: found.latitude,
+                                        lng: found.longitude,
+                                        radius: found.radius_meter,
+                                    };
+                                }
+                            }
+                            if (this.selectedPersonnel && this.selectedPersonnel.kantor_lat && this.selectedPersonnel.kantor_lng) {
+                                return {
+                                    lat: this.selectedPersonnel.kantor_lat,
+                                    lng: this.selectedPersonnel.kantor_lng,
+                                    radius: this.selectedPersonnel.kantor_radius || 0,
+                                };
+                            }
+                            return null;
+                        },
+
+                        distanceMeta(slot) {
+                            const source = this.resolveActiveKantorCoords();
+                            if (!source) return null;
+
+                            const rawLat = slot === 'masuk' ? this.latMasuk : this.latPulang;
+                            const rawLng = slot === 'masuk' ? this.lngMasuk : this.lngPulang;
+                            const lat1 = parseFloat(source.lat);
+                            const lng1 = parseFloat(source.lng);
+                            const lat2 = parseFloat(rawLat);
+                            const lng2 = parseFloat(rawLng);
+
+                            if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) {
+                                return null;
+                            }
+
+                            const toRad = (deg) => (deg * Math.PI) / 180;
+                            const R = 6371000;
+                            const dLat = toRad(lat2 - lat1);
+                            const dLng = toRad(lng2 - lng1);
+                            const a =
+                                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+                            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                            const meters = R * c;
+                            const radius = Number(source.radius) || 0;
+                            const outside = radius > 0 && meters > radius;
+
+                            return {
+                                text: `Jarak dari titik pusat: ${meters.toFixed(1)} m${radius > 0 ? ` / radius ${radius} m` : ''}`,
+                                outside,
+                            };
+                        },
+
+                        randomizeSessionCoords(slot) {
+                            const source = this.resolveActiveKantorCoords();
+                            if (!source) return;
+                            const coords = this.randomPointWithinRadius(source.lat, source.lng, source.radius);
+                            if (slot === 'masuk') {
+                                this.latMasuk = coords.lat;
+                                this.lngMasuk = coords.lng;
+                            } else {
+                                this.latPulang = coords.lat;
+                                this.lngPulang = coords.lng;
+                            }
+                        },
+
                         onKantorChanged(val) {
                             const found = this.kantors.find((k) => String(k.id) === String(val));
                             if (found) {
-                                const coords = this.randomPointWithinRadius(
-                                    found.latitude,
-                                    found.longitude,
-                                    found.radius_meter
-                                );
-                                this.lat = coords.lat;
-                                this.lng = coords.lng;
+                                this.assignRandomCoords(found.latitude, found.longitude, found.radius_meter);
                             } else {
-                                this.lat = '';
-                                this.lng = '';
+                                this.assignRandomCoords(null, null, 0);
                             }
                         },
 

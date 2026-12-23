@@ -169,7 +169,7 @@ test('scheduled personnel without active shift is blocked until shift is selecte
     expect($absensi->kantor_id)->toBe($kantor->id);
     expect($absensi->kantor_id_pulang)->toBe($kantor->id);
     expect((bool) $absensi->is_within_radius)->toBeTrue();
-    expect($absensi->jarak_meter)->toBe(0);
+    expect($absensi->jarak_meter)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(10);
     expect($absensi->platform_masuk)->toBe('android');
     expect($absensi->platform_pulang)->toBe('android');
     expect($absensi->unique_device_id_masuk)->toBe((string) $device->id);
@@ -333,4 +333,69 @@ test('absensi input component defaults late tolerance to 30 minutes', function (
     Livewire::actingAs($user)
         ->test('admin::absensi-input')
         ->assertSet('toleransiMenit', 30);
+});
+
+test('selecting personnel randomizes separate masuk and pulang coordinates within 10 percent of office radius', function () {
+    $opd = Opd::create(['name' => 'Diskominfo']);
+    $penugasan = Penugasan::create(['name' => 'Operator']);
+    $kantor = Kantor::create([
+        'opd_id' => $opd->id,
+        'name' => 'Kantor Utama',
+        'latitude' => 0.50710000,
+        'longitude' => 101.44780000,
+        'radius_meter' => 100,
+        'is_active' => true,
+    ]);
+    $personnel = createTestPersonnel([
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'kantor_id' => $kantor->id,
+    ]);
+    $shift = Shift::create([
+        'name' => 'Pagi',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '16:00:00',
+    ]);
+
+    $user = User::factory()->create();
+    $user->assignRole('admin-input');
+    $user->opds()->attach($opd->id);
+
+    $component = Livewire::actingAs($user)
+        ->test('admin::absensi-input')
+        ->call('selectPersonnel', $personnel->id)
+        ->assertSet('kantorId', $kantor->id);
+
+    $latMasuk = (float) $component->get('latMasuk');
+    $lngMasuk = (float) $component->get('lngMasuk');
+    $latPulang = (float) $component->get('latPulang');
+    $lngPulang = (float) $component->get('lngPulang');
+
+    $distanceMasuk = $kantor->hitungJarak($latMasuk, $lngMasuk);
+    $distancePulang = $kantor->hitungJarak($latPulang, $lngPulang);
+
+    expect($distanceMasuk)->toBeGreaterThan(0.0)->toBeLessThanOrEqual(10.5);
+    expect($distancePulang)->toBeGreaterThan(0.0)->toBeLessThanOrEqual(10.5);
+    expect([$latMasuk, $lngMasuk])->not->toBe([$latPulang, $lngPulang]);
+
+    $component
+        ->set('tanggal', '2026-11-19')
+        ->set('shiftId', $shift->id)
+        ->set('sesi', 'keduanya')
+        ->set('jamMasuk', '08:00')
+        ->set('jamPulang', '16:00')
+        ->set('useProfilePhoto', false)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $absensi = Absensi::where('personnel_id', $personnel->id)
+        ->whereDate('tanggal', '2026-11-19')
+        ->first();
+
+    expect($absensi)->not->toBeNull();
+    expect((float) $absensi->lat_masuk)->toBe($latMasuk);
+    expect((float) $absensi->lng_masuk)->toBe($lngMasuk);
+    expect((float) $absensi->lat_pulang)->toBe($latPulang);
+    expect((float) $absensi->lng_pulang)->toBe($lngPulang);
 });
