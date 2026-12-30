@@ -887,8 +887,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
                     $absensi->keterangan = $this->keterangan;
                 }
 
+                $isExtraDate = $extraIdx !== null;
+
                 if (in_array($this->sesi, ['masuk', 'keduanya'])) {
-                    $formattedMasuk = Carbon::parse($this->jamMasuk)->format('H:i:s');
+                    $formattedMasuk = $this->resolveSessionTime($this->jamMasuk, $isExtraDate);
                     $fotoMasukPath = $this->resolveAndStorePhoto($rawFotoMasuk, $personnel, $targetDate, 'in');
 
                     $absensi->kantor_id = $kantor?->id;
@@ -912,7 +914,7 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
                 }
 
                 if (in_array($this->sesi, ['pulang', 'keduanya'])) {
-                    $formattedPulang = Carbon::parse($this->jamPulang)->format('H:i:s');
+                    $formattedPulang = $this->resolveSessionTime($this->jamPulang, $isExtraDate);
                     $fotoPulangPath = $this->resolveAndStorePhoto($rawFotoPulang, $personnel, $targetDate, 'out');
 
                     // Jika langsung pulang tanpa jam_masuk (direct check-out), tandai status_masuk ALPA seperti mobile
@@ -950,6 +952,16 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             : "Absensi {$savedName} tanggal {$savedDate} berhasil disimpan.";
 
         $this->dispatch('toast', type: 'success', message: $toastMsg);
+    }
+
+    private function resolveSessionTime(string $baseTime, bool $randomizeOffset): string
+    {
+        $parsed = Carbon::parse($baseTime);
+        if ($randomizeOffset) {
+            $parsed->addMinutes(random_int(1, 5));
+        }
+
+        return $parsed->format('H:i:s');
     }
 
     private function resolveAndStorePhoto($uploadedFile, Personnel $personnel, string $targetDate, string $prefix): ?string

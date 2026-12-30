@@ -473,6 +473,10 @@ test('can add multiple dates with matching photo slots and save separate absensi
     expect($day2->foto_pulang)->toStartWith("absensi/2026-12-02/out_{$personnel->id}_");
     expect($day2->jarak_meter)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(15);
     expect($day2->jarak_meter_pulang)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(15);
+    expect($day1->jam_masuk->format('H:i:s'))->toBe('08:00:00');
+    expect($day1->jam_pulang->format('H:i:s'))->toBe('16:00:00');
+    expect($day2->jam_masuk->format('H:i:s'))->toBeGreaterThanOrEqual('08:01:00')->toBeLessThanOrEqual('08:05:00');
+    expect($day2->jam_pulang->format('H:i:s'))->toBeGreaterThanOrEqual('16:01:00')->toBeLessThanOrEqual('16:05:00');
     Storage::disk('public')->assertExists($day1->foto_masuk);
     Storage::disk('public')->assertExists($day1->foto_pulang);
     Storage::disk('public')->assertExists($day2->foto_masuk);
