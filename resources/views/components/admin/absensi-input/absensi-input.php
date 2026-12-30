@@ -30,13 +30,15 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
     public string $tanggal = '';
 
+    public array $extraDates = [];
+
     public int|string|null $shiftId = null;
 
     public string $sesi = 'keduanya'; // masuk | pulang | keduanya
 
-    public string $jamMasuk = '';
+    public string $jamMasuk = '08:00';
 
-    public string $jamPulang = '';
+    public string $jamPulang = '16:00';
 
     public string $statusMasuk = 'HADIR'; // HADIR | TELAT
 
@@ -57,6 +59,10 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
     public $fotoMasuk = null;
 
     public $fotoPulang = null;
+
+    public array $extraFotoMasuk = [];
+
+    public array $extraFotoPulang = [];
 
     public int $uploadIteration = 0;
 
@@ -207,6 +213,116 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         }
     }
 
+    public function updatedExtraDates(): void
+    {
+        $this->resetErrorBag();
+        $this->refreshShiftRequirement();
+    }
+
+    public function addDate(): void
+    {
+        $this->resetErrorBag();
+        $existingDates = collect($this->allTargetDates())->pluck('date')->all();
+        $seedDate = ! empty($existingDates) ? end($existingDates) : ($this->tanggal ?: Carbon::now()->format('Y-m-d'));
+        $candidate = Carbon::parse($seedDate)->addDay();
+
+        while (in_array($candidate->format('Y-m-d'), $existingDates, true)) {
+            $candidate->addDay();
+        }
+
+        $this->extraDates[] = $candidate->format('Y-m-d');
+        $this->refreshShiftRequirement();
+    }
+
+    public function removeExtraDate(int $index): void
+    {
+        $remainingDates = [];
+        $remainingMasuk = [];
+        $remainingPulang = [];
+
+        foreach ($this->extraDates as $i => $dateVal) {
+            if ($i === $index) {
+                continue;
+            }
+            $remainingDates[] = $dateVal;
+            $remainingMasuk[] = $this->extraFotoMasuk[$i] ?? null;
+            $remainingPulang[] = $this->extraFotoPulang[$i] ?? null;
+        }
+
+        $this->extraDates = $remainingDates;
+        $this->extraFotoMasuk = $remainingMasuk;
+        $this->extraFotoPulang = $remainingPulang;
+        $this->uploadIteration++;
+        $this->resetErrorBag();
+        $this->refreshShiftRequirement();
+        $this->dispatch('absensi-extra-date-removed', index: $index);
+    }
+
+    private function allTargetDates(): array
+    {
+        $dates = [];
+        if ($this->tanggal) {
+            try {
+                $dates[] = [
+                    'date' => Carbon::parse($this->tanggal)->format('Y-m-d'),
+                    'extra_index' => null,
+                ];
+            } catch (\Throwable) {
+            }
+        }
+
+        foreach ($this->extraDates as $idx => $d) {
+            if (! $d) {
+                continue;
+            }
+            try {
+                $formatted = Carbon::parse($d)->format('Y-m-d');
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if (! collect($dates)->contains('date', $formatted)) {
+                $dates[] = [
+                    'date' => $formatted,
+                    'extra_index' => $idx,
+                ];
+            }
+        }
+
+        return $dates;
+    }
+
+    private function refreshShiftRequirement(): void
+    {
+        if (! $this->personnelId) {
+            return;
+        }
+
+        $personnel = Personnel::find($this->personnelId);
+        if (! $personnel || ($personnel->attendance_type ?? 'SCHEDULED') === 'FLEXIBLE') {
+            $this->needsShiftSelection = false;
+
+            return;
+        }
+
+        $targetDates = collect($this->allTargetDates())->pluck('date')->all();
+        if (empty($targetDates)) {
+            return;
+        }
+
+        $workingDates = Jadwal::with('shift')
+            ->where('personnel_id', $personnel->id)
+            ->whereDate('tanggal', '>=', min($targetDates))
+            ->whereDate('tanggal', '<=', max($targetDates))
+            ->get()
+            ->filter(fn (Jadwal $j) => $j->shift && $j->shift->type !== 'off')
+            ->map(fn (Jadwal $j) => Carbon::parse($j->tanggal)->format('Y-m-d'))
+            ->unique()
+            ->all();
+
+        $this->needsShiftSelection = count(array_diff($targetDates, $workingDates)) > 0;
+    }
+
     public function loadTargetContext(
         bool $resetLocation = false,
         ?string $presetLatMasuk = null,
@@ -316,7 +432,7 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             $this->jamMasuk = $this->activeShiftStart;
             $this->statusMasuk = 'HADIR';
         } else {
-            $this->jamMasuk = '';
+            $this->jamMasuk = '08:00';
             $this->statusMasuk = 'HADIR';
         }
 
@@ -327,9 +443,11 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             $this->jamPulang = $this->activeShiftEnd;
             $this->statusPulang = 'HADIR';
         } else {
-            $this->jamPulang = '';
+            $this->jamPulang = '16:00';
             $this->statusPulang = 'HADIR';
         }
+
+        $this->refreshShiftRequirement();
 
         $this->dispatch('absensi-context-updated', [
             'sesi' => $this->sesi,
@@ -390,7 +508,7 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
     }
 
     /**
-     * Generate a random coordinate within 10% of the office radius.
+     * Generate a random coordinate between 1 and 15 meters from the office center.
      */
     private function randomPointWithinRadius(float|string|null $centerLat, float|string|null $centerLng, int|float|null $radiusMeter): array
     {
@@ -401,16 +519,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         $latNum = (float) $centerLat;
         $lngNum = (float) $centerLng;
         $radius = max(0.0, (float) ($radiusMeter ?? 0));
-        $maxDist = $radius * 0.1;
-
-        if ($maxDist <= 0.1) {
-            return [
-                'lat' => number_format($latNum, 8, '.', ''),
-                'lng' => number_format($lngNum, 8, '.', ''),
-            ];
-        }
-
-        $minDist = min(1.0, $maxDist * 0.5);
+        $maxDist = $radius > 0 ? min(15.0, $radius) : 15.0;
+        $minDist = min(1.0, $maxDist);
         $unitRand = mt_rand() / mt_getrandmax();
         $angleRand = mt_rand() / mt_getrandmax();
         $distance = $minDist + ($maxDist - $minDist) * sqrt($unitRand);
@@ -453,12 +563,46 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         }
     }
 
-    public function removeFoto(string $type): void
+    public function updatedExtraFotoMasuk($value, $key): void
     {
-        if ($type === 'masuk') {
-            $this->fotoMasuk = null;
-        } elseif ($type === 'pulang') {
-            $this->fotoPulang = null;
+        if ($value) {
+            $this->validateOnly("extraFotoMasuk.{$key}", [
+                "extraFotoMasuk.{$key}" => ['image', 'mimes:jpeg,jpg,png,webp', 'max:512'],
+            ], [
+                "extraFotoMasuk.{$key}.image" => 'File foto masuk harus berupa gambar.',
+                "extraFotoMasuk.{$key}.mimes" => 'Format foto masuk harus JPEG, JPG, PNG, atau WebP.',
+                "extraFotoMasuk.{$key}.max" => 'Ukuran foto masuk terkompresi terlalu besar (maks. 512KB).',
+            ]);
+        }
+    }
+
+    public function updatedExtraFotoPulang($value, $key): void
+    {
+        if ($value) {
+            $this->validateOnly("extraFotoPulang.{$key}", [
+                "extraFotoPulang.{$key}" => ['image', 'mimes:jpeg,jpg,png,webp', 'max:512'],
+            ], [
+                "extraFotoPulang.{$key}.image" => 'File foto pulang harus berupa gambar.',
+                "extraFotoPulang.{$key}.mimes" => 'Format foto pulang harus JPEG, JPG, PNG, atau WebP.',
+                "extraFotoPulang.{$key}.max" => 'Ukuran foto pulang terkompresi terlalu besar (maks. 512KB).',
+            ]);
+        }
+    }
+
+    public function removeFoto(string $type, ?int $extraIndex = null): void
+    {
+        if ($extraIndex === null) {
+            if ($type === 'masuk') {
+                $this->fotoMasuk = null;
+            } elseif ($type === 'pulang') {
+                $this->fotoPulang = null;
+            }
+        } else {
+            if ($type === 'masuk') {
+                unset($this->extraFotoMasuk[$extraIndex]);
+            } elseif ($type === 'pulang') {
+                unset($this->extraFotoPulang[$extraIndex]);
+            }
         }
         $this->uploadIteration++;
     }
@@ -467,6 +611,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
     {
         $this->fotoMasuk = null;
         $this->fotoPulang = null;
+        $this->extraFotoMasuk = [];
+        $this->extraFotoPulang = [];
         $this->uploadIteration++;
     }
 
@@ -474,10 +620,11 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
     {
         $this->personnelId = null;
         $this->tanggal = Carbon::now()->format('Y-m-d');
+        $this->extraDates = [];
         $this->shiftId = null;
         $this->sesi = 'keduanya';
-        $this->jamMasuk = '';
-        $this->jamPulang = '';
+        $this->jamMasuk = '08:00';
+        $this->jamPulang = '16:00';
         $this->statusMasuk = 'HADIR';
         $this->statusPulang = 'HADIR';
         $this->kantorId = null;
@@ -488,6 +635,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         $this->useProfilePhoto = true;
         $this->fotoMasuk = null;
         $this->fotoPulang = null;
+        $this->extraFotoMasuk = [];
+        $this->extraFotoPulang = [];
         $this->keterangan = null;
         $this->attendanceType = 'SCHEDULED';
         $this->needsShiftSelection = false;
@@ -511,6 +660,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         $rules = [
             'personnelId' => ['required', 'integer', 'exists:personnels,id'],
             'tanggal' => ['required', 'date'],
+            'extraDates' => ['array'],
+            'extraDates.*' => ['required', 'date'],
             'sesi' => ['required', 'in:masuk,pulang,keduanya'],
             'kantorId' => ['nullable', 'integer', 'exists:kantors,id'],
             'latMasuk' => ['nullable', 'numeric', 'between:-90,90'],
@@ -524,17 +675,21 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             $rules['jamMasuk'] = ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'];
             $rules['statusMasuk'] = ['required', 'in:HADIR,TELAT'];
             $rules['fotoMasuk'] = ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:512'];
+            $rules['extraFotoMasuk.*'] = ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:512'];
         }
 
         if (in_array($this->sesi, ['pulang', 'keduanya'])) {
             $rules['jamPulang'] = ['required', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'];
             $rules['statusPulang'] = ['required', 'in:HADIR,PC'];
             $rules['fotoPulang'] = ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:512'];
+            $rules['extraFotoPulang.*'] = ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:512'];
         }
 
         $this->validate($rules, [
             'personnelId.required' => 'Personel wajib dipilih.',
             'tanggal.required' => 'Tanggal absensi wajib diisi.',
+            'extraDates.*.required' => 'Tanggal tambahan wajib diisi.',
+            'extraDates.*.date' => 'Format tanggal tambahan tidak valid.',
             'sesi.required' => 'Sesi absensi wajib dipilih.',
             'jamMasuk.required' => 'Jam masuk wajib diisi.',
             'jamMasuk.regex' => 'Format jam masuk tidak valid.',
@@ -551,44 +706,47 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             ]);
         }
 
-        $targetDate = Carbon::parse($this->tanggal)->format('Y-m-d');
+        $targetSlots = $this->allTargetDates();
+        $isFlexible = ($personnel->attendance_type ?? 'SCHEDULED') === 'FLEXIBLE';
 
-        // Resolusi Jadwal & Shift (blokir jika SCHEDULED tanpa jadwal/OFF dan belum pilih shift)
-        $jadwal = Jadwal::with('shift')
-            ->where('personnel_id', $personnel->id)
-            ->whereDate('tanggal', $targetDate)
-            ->first();
+        // Validasi terlebih dahulu ketersediaan shift untuk seluruh tanggal yang akan disimpan
+        $selectedShift = null;
+        if (! $isFlexible && $this->shiftId) {
+            $selectedShift = Shift::where('id', $this->shiftId)
+                ->where('type', '!=', 'off')
+                ->first();
+        }
 
-        $shift = ($jadwal && $jadwal->shift && $jadwal->shift->type !== 'off') ? $jadwal->shift : null;
+        $resolvedPlan = [];
+        foreach ($targetSlots as $slot) {
+            $targetDate = $slot['date'];
+            $jadwal = Jadwal::with('shift')
+                ->where('personnel_id', $personnel->id)
+                ->whereDate('tanggal', $targetDate)
+                ->first();
 
-        if (($personnel->attendance_type ?? 'SCHEDULED') !== 'FLEXIBLE') {
-            if (! $shift) {
+            $shift = ($jadwal && $jadwal->shift && $jadwal->shift->type !== 'off') ? $jadwal->shift : null;
+
+            if (! $isFlexible && ! $shift) {
                 if (! $this->shiftId) {
+                    $formatted = Carbon::parse($targetDate)->translatedFormat('d F Y');
                     throw ValidationException::withMessages([
-                        'shiftId' => 'Personel tidak memiliki jadwal shift aktif pada tanggal ini. Silakan pilih shift terlebih dahulu.',
+                        'shiftId' => "Personel tidak memiliki jadwal shift aktif pada tanggal {$formatted}. Silakan pilih shift terlebih dahulu.",
                     ]);
                 }
-
-                $selectedShift = Shift::where('id', $this->shiftId)
-                    ->where('type', '!=', 'off')
-                    ->first();
-
                 if (! $selectedShift) {
                     throw ValidationException::withMessages([
                         'shiftId' => 'Shift yang dipilih tidak valid atau merupakan shift libur.',
                     ]);
                 }
-
-                $shift = $selectedShift;
-                $jadwal = Jadwal::updateOrCreate(
-                    ['personnel_id' => $personnel->id, 'tanggal' => $targetDate],
-                    [
-                        'shift_id' => $shift->id,
-                        'status' => 'SHIFT',
-                        'is_manual' => true,
-                    ]
-                );
             }
+
+            $resolvedPlan[] = [
+                'date' => $targetDate,
+                'extra_index' => $slot['extra_index'],
+                'jadwal' => $jadwal,
+                'needs_manual_jadwal' => ! $isFlexible && ! $shift,
+            ];
         }
 
         // Resolusi Lokasi Kantor & Koordinat
@@ -596,8 +754,8 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
             ? Kantor::when($opdId, fn ($q) => $q->where('opd_id', $opdId))->find($this->kantorId)
             : $personnel->kantor;
 
-        $masukCoords = $this->resolveSessionCoordinates($kantor, $this->latMasuk, $this->lngMasuk);
-        $pulangCoords = $this->resolveSessionCoordinates($kantor, $this->latPulang, $this->lngPulang);
+        $primaryMasukCoords = $this->resolveSessionCoordinates($kantor, $this->latMasuk, $this->lngMasuk);
+        $primaryPulangCoords = $this->resolveSessionCoordinates($kantor, $this->latPulang, $this->lngPulang);
 
         // Resolusi Device Terdaftar Personel (sama persis seperti real mobile upload)
         $registeredDevice = Device::where('personnel_id', $personnel->id)
@@ -619,92 +777,133 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
         DB::transaction(function () use (
             $personnel,
-            $targetDate,
-            $jadwal,
+            $resolvedPlan,
+            $selectedShift,
             $kantor,
-            $masukCoords,
-            $pulangCoords,
+            $primaryMasukCoords,
+            $primaryPulangCoords,
             $platform,
             $deviceName,
             $uniqueDeviceId
         ) {
-            $absensi = Absensi::where('personnel_id', $personnel->id)
-                ->whereDate('tanggal', $targetDate)
-                ->first();
+            foreach ($resolvedPlan as $item) {
+                $targetDate = $item['date'];
+                $extraIdx = $item['extra_index'];
+                $jadwal = $item['jadwal'];
 
-            if (! $absensi) {
-                $absensi = new Absensi([
-                    'personnel_id' => $personnel->id,
-                    'tanggal' => $targetDate,
-                ]);
-            }
-
-            $absensi->jadwal_id = $jadwal?->id;
-            $absensi->status = 'HADIR';
-            $absensi->is_location_anomaly = false;
-            $absensi->anomaly_reason = null;
-
-            if ($this->keterangan !== null && $this->keterangan !== '') {
-                $absensi->keterangan = $this->keterangan;
-            }
-
-            if (in_array($this->sesi, ['masuk', 'keduanya'])) {
-                $formattedMasuk = Carbon::parse($this->jamMasuk)->format('H:i:s');
-                $fotoMasukPath = $this->resolveAndStorePhoto($this->fotoMasuk, $personnel, $targetDate, 'in');
-
-                $absensi->kantor_id = $kantor?->id;
-                $absensi->jam_masuk = $formattedMasuk;
-                $absensi->status_masuk = $this->statusMasuk;
-                if ($fotoMasukPath !== null) {
-                    $absensi->foto_masuk = $fotoMasukPath;
-                }
-                $absensi->lat_masuk = $masukCoords['lat'];
-                $absensi->lng_masuk = $masukCoords['lng'];
-                $absensi->is_within_radius = $masukCoords['is_within_radius'];
-                $absensi->jarak_meter = $masukCoords['jarak_meter'];
-                $absensi->platform_masuk = $platform;
-                $absensi->device_name_masuk = $deviceName;
-                $absensi->unique_device_id_masuk = $uniqueDeviceId;
-
-                // Bersihkan placeholder status_pulang jika sebelumnya hanya placeholder ALPA/LIBUR/OFF tanpa jam pulang
-                if ($this->sesi === 'masuk' && empty($absensi->jam_pulang) && in_array($absensi->status_pulang, ['ALPA', 'LIBUR', 'OFF'])) {
-                    $absensi->status_pulang = null;
-                }
-            }
-
-            if (in_array($this->sesi, ['pulang', 'keduanya'])) {
-                $formattedPulang = Carbon::parse($this->jamPulang)->format('H:i:s');
-                $fotoPulangPath = $this->resolveAndStorePhoto($this->fotoPulang, $personnel, $targetDate, 'out');
-
-                // Jika langsung pulang tanpa jam_masuk (direct check-out), tandai status_masuk ALPA seperti mobile
-                if ($this->sesi === 'pulang' && empty($absensi->jam_masuk) && (empty($absensi->status_masuk) || in_array($absensi->status_masuk, ['LIBUR', 'OFF']))) {
-                    $absensi->status_masuk = 'ALPA';
+                if ($item['needs_manual_jadwal'] && $selectedShift) {
+                    $jadwal = Jadwal::updateOrCreate(
+                        ['personnel_id' => $personnel->id, 'tanggal' => $targetDate],
+                        [
+                            'shift_id' => $selectedShift->id,
+                            'status' => 'SHIFT',
+                            'is_manual' => true,
+                        ]
+                    );
                 }
 
-                $absensi->kantor_id_pulang = $kantor?->id;
-                $absensi->jam_pulang = $formattedPulang;
-                $absensi->status_pulang = $this->statusPulang;
-                if ($fotoPulangPath !== null) {
-                    $absensi->foto_pulang = $fotoPulangPath;
+                if ($extraIdx === null) {
+                    $masukCoords = $primaryMasukCoords;
+                    $pulangCoords = $primaryPulangCoords;
+                    $rawFotoMasuk = $this->fotoMasuk;
+                    $rawFotoPulang = $this->fotoPulang;
+                } else {
+                    if ($kantor && $kantor->latitude !== null && $kantor->longitude !== null) {
+                        $randMasuk = $this->randomPointWithinRadius($kantor->latitude, $kantor->longitude, $kantor->radius_meter);
+                        $randPulang = $this->randomPointWithinRadius($kantor->latitude, $kantor->longitude, $kantor->radius_meter);
+                        $masukCoords = $this->resolveSessionCoordinates($kantor, $randMasuk['lat'], $randMasuk['lng']);
+                        $pulangCoords = $this->resolveSessionCoordinates($kantor, $randPulang['lat'], $randPulang['lng']);
+                    } else {
+                        $masukCoords = $primaryMasukCoords;
+                        $pulangCoords = $primaryPulangCoords;
+                    }
+                    $rawFotoMasuk = $this->extraFotoMasuk[$extraIdx] ?? null;
+                    $rawFotoPulang = $this->extraFotoPulang[$extraIdx] ?? null;
                 }
-                $absensi->lat_pulang = $pulangCoords['lat'];
-                $absensi->lng_pulang = $pulangCoords['lng'];
-                $absensi->is_within_radius_pulang = $pulangCoords['is_within_radius'];
-                $absensi->jarak_meter_pulang = $pulangCoords['jarak_meter'];
-                $absensi->platform_pulang = $platform;
-                $absensi->device_name_pulang = $deviceName;
-                $absensi->unique_device_id_pulang = $uniqueDeviceId;
-            }
 
-            $absensi->save();
+                $absensi = Absensi::where('personnel_id', $personnel->id)
+                    ->whereDate('tanggal', $targetDate)
+                    ->first();
+
+                if (! $absensi) {
+                    $absensi = new Absensi([
+                        'personnel_id' => $personnel->id,
+                        'tanggal' => $targetDate,
+                    ]);
+                }
+
+                $absensi->jadwal_id = $jadwal?->id;
+                $absensi->status = 'HADIR';
+                $absensi->is_location_anomaly = false;
+                $absensi->anomaly_reason = null;
+
+                if ($this->keterangan !== null && $this->keterangan !== '') {
+                    $absensi->keterangan = $this->keterangan;
+                }
+
+                if (in_array($this->sesi, ['masuk', 'keduanya'])) {
+                    $formattedMasuk = Carbon::parse($this->jamMasuk)->format('H:i:s');
+                    $fotoMasukPath = $this->resolveAndStorePhoto($rawFotoMasuk, $personnel, $targetDate, 'in');
+
+                    $absensi->kantor_id = $kantor?->id;
+                    $absensi->jam_masuk = $formattedMasuk;
+                    $absensi->status_masuk = $this->statusMasuk;
+                    if ($fotoMasukPath !== null) {
+                        $absensi->foto_masuk = $fotoMasukPath;
+                    }
+                    $absensi->lat_masuk = $masukCoords['lat'];
+                    $absensi->lng_masuk = $masukCoords['lng'];
+                    $absensi->is_within_radius = $masukCoords['is_within_radius'];
+                    $absensi->jarak_meter = $masukCoords['jarak_meter'];
+                    $absensi->platform_masuk = $platform;
+                    $absensi->device_name_masuk = $deviceName;
+                    $absensi->unique_device_id_masuk = $uniqueDeviceId;
+
+                    // Bersihkan placeholder status_pulang jika sebelumnya hanya placeholder ALPA/LIBUR/OFF tanpa jam pulang
+                    if ($this->sesi === 'masuk' && empty($absensi->jam_pulang) && in_array($absensi->status_pulang, ['ALPA', 'LIBUR', 'OFF'])) {
+                        $absensi->status_pulang = null;
+                    }
+                }
+
+                if (in_array($this->sesi, ['pulang', 'keduanya'])) {
+                    $formattedPulang = Carbon::parse($this->jamPulang)->format('H:i:s');
+                    $fotoPulangPath = $this->resolveAndStorePhoto($rawFotoPulang, $personnel, $targetDate, 'out');
+
+                    // Jika langsung pulang tanpa jam_masuk (direct check-out), tandai status_masuk ALPA seperti mobile
+                    if ($this->sesi === 'pulang' && empty($absensi->jam_masuk) && (empty($absensi->status_masuk) || in_array($absensi->status_masuk, ['LIBUR', 'OFF']))) {
+                        $absensi->status_masuk = 'ALPA';
+                    }
+
+                    $absensi->kantor_id_pulang = $kantor?->id;
+                    $absensi->jam_pulang = $formattedPulang;
+                    $absensi->status_pulang = $this->statusPulang;
+                    if ($fotoPulangPath !== null) {
+                        $absensi->foto_pulang = $fotoPulangPath;
+                    }
+                    $absensi->lat_pulang = $pulangCoords['lat'];
+                    $absensi->lng_pulang = $pulangCoords['lng'];
+                    $absensi->is_within_radius_pulang = $pulangCoords['is_within_radius'];
+                    $absensi->jarak_meter_pulang = $pulangCoords['jarak_meter'];
+                    $absensi->platform_pulang = $platform;
+                    $absensi->device_name_pulang = $deviceName;
+                    $absensi->unique_device_id_pulang = $uniqueDeviceId;
+                }
+
+                $absensi->save();
+            }
         });
 
         $savedName = $personnel->name;
-        $savedDate = Carbon::parse($targetDate)->translatedFormat('d F Y');
+        $savedCount = count($resolvedPlan);
+        $savedDate = Carbon::parse($resolvedPlan[0]['date'])->translatedFormat('d F Y');
 
         $this->resetForm();
 
-        $this->dispatch('toast', type: 'success', message: "Absensi {$savedName} tanggal {$savedDate} berhasil disimpan.");
+        $toastMsg = $savedCount > 1
+            ? "Absensi {$savedName} untuk {$savedCount} tanggal berhasil disimpan."
+            : "Absensi {$savedName} tanggal {$savedDate} berhasil disimpan.";
+
+        $this->dispatch('toast', type: 'success', message: $toastMsg);
     }
 
     private function resolveAndStorePhoto($uploadedFile, Personnel $personnel, string $targetDate, string $prefix): ?string

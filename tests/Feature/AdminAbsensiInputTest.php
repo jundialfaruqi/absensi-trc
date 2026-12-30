@@ -169,7 +169,7 @@ test('scheduled personnel without active shift is blocked until shift is selecte
     expect($absensi->kantor_id)->toBe($kantor->id);
     expect($absensi->kantor_id_pulang)->toBe($kantor->id);
     expect((bool) $absensi->is_within_radius)->toBeTrue();
-    expect($absensi->jarak_meter)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(10);
+    expect($absensi->jarak_meter)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(15);
     expect($absensi->platform_masuk)->toBe('android');
     expect($absensi->platform_pulang)->toBe('android');
     expect($absensi->unique_device_id_masuk)->toBe((string) $device->id);
@@ -335,7 +335,7 @@ test('absensi input component defaults late tolerance to 30 minutes', function (
         ->assertSet('toleransiMenit', 30);
 });
 
-test('selecting personnel randomizes separate masuk and pulang coordinates within 10 percent of office radius', function () {
+test('selecting personnel defaults jam masuk 08:00, jam pulang 16:00, and randomizes coordinates between 1 and 15 meters', function () {
     $opd = Opd::create(['name' => 'Diskominfo']);
     $penugasan = Penugasan::create(['name' => 'Operator']);
     $kantor = Kantor::create([
@@ -343,7 +343,7 @@ test('selecting personnel randomizes separate masuk and pulang coordinates withi
         'name' => 'Kantor Utama',
         'latitude' => 0.50710000,
         'longitude' => 101.44780000,
-        'radius_meter' => 100,
+        'radius_meter' => 250,
         'is_active' => true,
     ]);
     $personnel = createTestPersonnel([
@@ -364,8 +364,12 @@ test('selecting personnel randomizes separate masuk and pulang coordinates withi
 
     $component = Livewire::actingAs($user)
         ->test('admin::absensi-input')
+        ->assertSet('jamMasuk', '08:00')
+        ->assertSet('jamPulang', '16:00')
         ->call('selectPersonnel', $personnel->id)
-        ->assertSet('kantorId', $kantor->id);
+        ->assertSet('kantorId', $kantor->id)
+        ->assertSet('jamMasuk', '08:00')
+        ->assertSet('jamPulang', '16:00');
 
     $latMasuk = (float) $component->get('latMasuk');
     $lngMasuk = (float) $component->get('lngMasuk');
@@ -375,27 +379,102 @@ test('selecting personnel randomizes separate masuk and pulang coordinates withi
     $distanceMasuk = $kantor->hitungJarak($latMasuk, $lngMasuk);
     $distancePulang = $kantor->hitungJarak($latPulang, $lngPulang);
 
-    expect($distanceMasuk)->toBeGreaterThan(0.0)->toBeLessThanOrEqual(10.5);
-    expect($distancePulang)->toBeGreaterThan(0.0)->toBeLessThanOrEqual(10.5);
+    expect($distanceMasuk)->toBeGreaterThanOrEqual(0.99)->toBeLessThanOrEqual(15.05);
+    expect($distancePulang)->toBeGreaterThanOrEqual(0.99)->toBeLessThanOrEqual(15.05);
     expect([$latMasuk, $lngMasuk])->not->toBe([$latPulang, $lngPulang]);
 
     $component
         ->set('tanggal', '2026-11-19')
         ->set('shiftId', $shift->id)
         ->set('sesi', 'keduanya')
-        ->set('jamMasuk', '08:00')
-        ->set('jamPulang', '16:00')
         ->set('useProfilePhoto', false)
         ->call('save')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSet('jamMasuk', '08:00')
+        ->assertSet('jamPulang', '16:00');
 
     $absensi = Absensi::where('personnel_id', $personnel->id)
         ->whereDate('tanggal', '2026-11-19')
         ->first();
 
     expect($absensi)->not->toBeNull();
+    expect($absensi->jam_masuk->format('H:i'))->toBe('08:00');
+    expect($absensi->jam_pulang->format('H:i'))->toBe('16:00');
     expect((float) $absensi->lat_masuk)->toBe($latMasuk);
     expect((float) $absensi->lng_masuk)->toBe($lngMasuk);
     expect((float) $absensi->lat_pulang)->toBe($latPulang);
     expect((float) $absensi->lng_pulang)->toBe($lngPulang);
+});
+
+test('can add multiple dates with matching photo slots and save separate absensi records', function () {
+    $opd = Opd::create(['name' => 'Diskominfo']);
+    $penugasan = Penugasan::create(['name' => 'Operasional']);
+    $kantor = Kantor::create([
+        'opd_id' => $opd->id,
+        'name' => 'Kantor TRC',
+        'latitude' => 0.50706770,
+        'longitude' => 101.44777930,
+        'radius_meter' => 100,
+        'is_active' => true,
+    ]);
+    $shift = Shift::create([
+        'name' => 'Pagi',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '16:00:00',
+    ]);
+    $personnel = createTestPersonnel([
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'kantor_id' => $kantor->id,
+        'attendance_type' => 'SCHEDULED',
+    ]);
+
+    $user = User::factory()->create();
+    $user->assignRole('admin-input');
+    $user->opds()->attach($opd->id);
+
+    $fotoInDay1 = UploadedFile::fake()->image('day1_in.webp');
+    $fotoOutDay1 = UploadedFile::fake()->image('day1_out.webp');
+    $fotoInDay2 = UploadedFile::fake()->image('day2_in.webp');
+    $fotoOutDay2 = UploadedFile::fake()->image('day2_out.webp');
+
+    Livewire::actingAs($user)
+        ->test('admin::absensi-input')
+        ->set('tanggal', '2026-12-01')
+        ->call('selectPersonnel', $personnel->id)
+        ->call('addDate')
+        ->assertSet('extraDates', ['2026-12-02'])
+        ->call('addDate')
+        ->assertSet('extraDates', ['2026-12-02', '2026-12-03'])
+        ->call('removeExtraDate', 1)
+        ->assertSet('extraDates', ['2026-12-02'])
+        ->assertSee('Tanggal 1')
+        ->assertSee('Tanggal 2')
+        ->set('shiftId', $shift->id)
+        ->set('useProfilePhoto', false)
+        ->set('fotoMasuk', $fotoInDay1)
+        ->set('fotoPulang', $fotoOutDay1)
+        ->set('extraFotoMasuk.0', $fotoInDay2)
+        ->set('extraFotoPulang.0', $fotoOutDay2)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('extraDates', [])
+        ->assertDispatched('toast');
+
+    $day1 = Absensi::where('personnel_id', $personnel->id)->whereDate('tanggal', '2026-12-01')->first();
+    $day2 = Absensi::where('personnel_id', $personnel->id)->whereDate('tanggal', '2026-12-02')->first();
+
+    expect($day1)->not->toBeNull();
+    expect($day2)->not->toBeNull();
+    expect($day1->foto_masuk)->toStartWith("absensi/2026-12-01/in_{$personnel->id}_");
+    expect($day1->foto_pulang)->toStartWith("absensi/2026-12-01/out_{$personnel->id}_");
+    expect($day2->foto_masuk)->toStartWith("absensi/2026-12-02/in_{$personnel->id}_");
+    expect($day2->foto_pulang)->toStartWith("absensi/2026-12-02/out_{$personnel->id}_");
+    expect($day2->jarak_meter)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(15);
+    expect($day2->jarak_meter_pulang)->toBeGreaterThanOrEqual(1)->toBeLessThanOrEqual(15);
+    Storage::disk('public')->assertExists($day1->foto_masuk);
+    Storage::disk('public')->assertExists($day1->foto_pulang);
+    Storage::disk('public')->assertExists($day2->foto_masuk);
+    Storage::disk('public')->assertExists($day2->foto_pulang);
 });
