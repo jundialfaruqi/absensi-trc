@@ -83,13 +83,31 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
     public ?array $existingSummary = null;
 
+    protected bool $isInitialRender = false;
+
     public function mount(): void
     {
         if (! Auth::user()?->can('absensi-input')) {
             abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 
+        $this->isInitialRender = true;
         $this->tanggal = Carbon::now()->format('Y-m-d');
+    }
+
+    #[Computed]
+    public function bootstrapConfig(): ?array
+    {
+        if (! $this->isInitialRender) {
+            return null;
+        }
+
+        return [
+            'personnels' => $this->personnelsData,
+            'shifts' => $this->shiftsData,
+            'kantors' => $this->kantorsData,
+            'toleransiMenit' => $this->toleransiMenit,
+        ];
     }
 
     private function scopedOpdId(): ?int
@@ -256,6 +274,33 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
         $this->resetErrorBag();
         $this->refreshShiftRequirement();
         $this->dispatch('absensi-extra-date-removed', index: $index);
+    }
+
+    public function removeExtraDatePhotos(int $index): void
+    {
+        $remainingMasuk = [];
+        $remainingPulang = [];
+        $maxIndex = max(
+            count($this->extraDates),
+            empty($this->extraFotoMasuk) ? -1 : max(array_keys($this->extraFotoMasuk)),
+            empty($this->extraFotoPulang) ? -1 : max(array_keys($this->extraFotoPulang))
+        );
+
+        for ($i = 0; $i <= $maxIndex; $i++) {
+            if ($i === $index) {
+                continue;
+            }
+            $newIdx = count($remainingMasuk);
+            if (isset($this->extraFotoMasuk[$i])) {
+                $remainingMasuk[$newIdx] = $this->extraFotoMasuk[$i];
+            }
+            if (isset($this->extraFotoPulang[$i])) {
+                $remainingPulang[$newIdx] = $this->extraFotoPulang[$i];
+            }
+        }
+
+        $this->extraFotoMasuk = $remainingMasuk;
+        $this->extraFotoPulang = $remainingPulang;
     }
 
     private function allTargetDates(): array
@@ -729,6 +774,7 @@ new #[Title('Input Absen')] #[Layout('layouts::admin.app')] class extends Compon
 
             if (! $isFlexible && ! $shift) {
                 if (! $this->shiftId) {
+                    $this->needsShiftSelection = true;
                     $formatted = Carbon::parse($targetDate)->translatedFormat('d F Y');
                     throw ValidationException::withMessages([
                         'shiftId' => "Personel tidak memiliki jadwal shift aktif pada tanggal {$formatted}. Silakan pilih shift terlebih dahulu.",

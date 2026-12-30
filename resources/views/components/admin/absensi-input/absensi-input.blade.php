@@ -11,13 +11,12 @@
         </div>
     </div>
 
+    <div wire:ignore>
+        <script type="application/json" id="absensi-input-bootstrap">@json($this->bootstrapConfig ?? [])</script>
+    </div>
+
     <form wire:submit="save"
-        x-data="absensiInputForm({
-            personnels: @js($this->personnelsData),
-            shifts: @js($this->shiftsData),
-            kantors: @js($this->kantorsData),
-            toleransiMenit: {{ (int) $this->toleransiMenit }}
-        })"
+        x-data="absensiInputForm()"
         @absensi-context-updated.window="applyServerContext($event.detail)"
         @absensi-extra-date-removed.window="onExtraDateRemoved($event.detail)"
         @absensi-input-reset.window="resetClientState()">
@@ -345,11 +344,9 @@
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                                 <span class="text-sm font-medium text-base-content">
                                     Foto Absensi
-                                    @if (count($extraDates) > 0)
-                                        <span class="text-xs font-normal text-base-content/60">
-                                            ({{ count($extraDates) + 1 }} tanggal)
-                                        </span>
-                                    @endif
+                                    <span x-show="extraDates.length > 0" x-cloak
+                                        class="text-xs font-normal text-base-content/60"
+                                        x-text="`(${extraDates.length + 1} tanggal)`"></span>
                                 </span>
                                 <label class="label cursor-pointer gap-2 p-0 justify-start sm:justify-end">
                                     <input type="checkbox" x-model="useProfilePhoto"
@@ -361,180 +358,265 @@
                                 </label>
                             </div>
 
-                            @php
-                                $datePhotoSlots = [
-                                    [
-                                        'key' => 'primary',
-                                        'extraIndex' => null,
-                                        'date' => $tanggal,
-                                        'label' => 'Tanggal 1',
-                                    ],
-                                ];
-                                foreach ($extraDates as $idx => $extraDate) {
-                                    $datePhotoSlots[] = [
-                                        'key' => 'extra_' . $idx,
-                                        'extraIndex' => $idx,
-                                        'date' => $extraDate,
-                                        'label' => 'Tanggal ' . ($idx + 2),
-                                    ];
-                                }
-                                $isMultiDate = count($extraDates) > 0;
-                            @endphp
-
                             <div class="space-y-4">
-                                @foreach ($datePhotoSlots as $dateSlot)
-                                    @php
-                                        $extraIdx = $dateSlot['extraIndex'];
-                                        $extraJsArg = $extraIdx === null ? 'null' : (string) $extraIdx;
-                                        $formattedSlotDate = '-';
-                                        if (! empty($dateSlot['date'])) {
-                                            try {
-                                                $formattedSlotDate = \Carbon\Carbon::parse($dateSlot['date'])->translatedFormat('d M Y');
-                                            } catch (\Throwable) {
-                                                $formattedSlotDate = $dateSlot['date'];
-                                            }
-                                        }
-                                    @endphp
-                                    <div wire:key="photo-date-group-{{ $dateSlot['key'] }}-{{ $uploadIteration }}"
-                                        class="{{ $isMultiDate ? 'p-3.5 rounded-xl border border-base-300/80 bg-base-200/20' : '' }}">
-                                        @if ($isMultiDate)
-                                            <div class="text-xs font-semibold text-base-content/80 mb-2.5 flex items-center justify-between">
-                                                <span>{{ $dateSlot['label'] }} · {{ $formattedSlotDate }}</span>
+                                {{-- Foto Tanggal Utama (Tanggal 1) --}}
+                                <div wire:key="photo-date-group-primary-{{ $uploadIteration }}"
+                                    :class="extraDates.length > 0 ? 'p-3.5 rounded-xl border border-base-300/80 bg-base-200/20' : ''">
+                                    <div x-show="extraDates.length > 0" x-cloak
+                                        class="text-xs font-semibold text-base-content/80 mb-2.5 flex items-center justify-between">
+                                        <span x-text="'Tanggal 1 · ' + formatDateLabel(tanggal)"></span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 gap-4"
+                                        :class="sesi === 'keduanya' ? 'sm:grid-cols-2' : 'sm:grid-cols-1'">
+                                        @foreach (['masuk', 'pulang'] as $slotType)
+                                            @php
+                                                $isMasuk = $slotType === 'masuk';
+                                                $uploadedPhoto = $isMasuk ? $fotoMasuk : $fotoPulang;
+                                                $wireErrorKey = $isMasuk ? 'fotoMasuk' : 'fotoPulang';
+                                                $slotTitle = $isMasuk ? 'Foto Masuk (WebP maks. 60KB)' : 'Foto Pulang (WebP maks. 60KB)';
+                                                $altText = $isMasuk ? 'Preview Foto Masuk' : 'Preview Foto Pulang';
+                                            @endphp
+                                            <div x-show="sesi === '{{ $slotType }}' || sesi === 'keduanya'" class="form-control w-full">
+                                                <label class="label mb-1 px-1">
+                                                    <span class="label-text text-xs font-medium text-base-content/80">
+                                                        {{ $slotTitle }}
+                                                    </span>
+                                                </label>
+
+                                                @if ($uploadedPhoto && (!method_exists($uploadedPhoto, 'isPreviewable') || $uploadedPhoto->isPreviewable()))
+                                                    <div wire:key="foto-{{ $slotType }}-preview-primary-{{ $uploadIteration }}">
+                                                        <div
+                                                            class="w-full aspect-4/3 bg-base-200/70 rounded-xl overflow-hidden border border-base-300 flex items-center justify-center">
+                                                            <img src="{{ $uploadedPhoto->temporaryUrl() }}" alt="{{ $altText }}"
+                                                                class="w-full h-full object-contain">
+                                                        </div>
+                                                        <div class="mt-2 flex items-center justify-between text-xs">
+                                                            <span class="text-base-content/70"
+                                                                x-show="getSlotValue('{{ $slotType }}', 'compressInfo', null)"
+                                                                x-text="getSlotValue('{{ $slotType }}', 'compressInfo', null)"></span>
+                                                            <button type="button" wire:click="removeFoto('{{ $slotType }}')"
+                                                                @click="resetSlot('{{ $slotType }}', null)"
+                                                                class="text-error hover:underline font-medium flex items-center gap-1 ml-auto">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                    viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"
+                                                                    class="size-4">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                                        d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                                                </svg>
+                                                                <span>Hapus Foto</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                @else
+                                                    <div wire:key="foto-{{ $slotType }}-dropzone-primary-{{ $uploadIteration }}"
+                                                        class="relative flex flex-col items-center justify-center w-full min-h-44 border-2 border-dashed border-base-300 rounded-xl p-4 text-center transition-colors"
+                                                        :class="useProfilePhoto ? 'opacity-60 bg-base-200/50 cursor-not-allowed' : 'bg-base-200/30 hover:bg-base-200/50'"
+                                                        @dragover.prevent
+                                                        @drop.prevent="if (!useProfilePhoto && !getSlotValue('{{ $slotType }}', 'isProcessing', null) && $event.dataTransfer.files && $event.dataTransfer.files[0]) processFile($event.dataTransfer.files[0], '{{ $slotType }}', null)">
+
+                                                        {{-- Progress kompresi & upload --}}
+                                                        <div x-show="getSlotValue('{{ $slotType }}', 'isProcessing', null)" x-cloak
+                                                            class="flex flex-col items-center justify-center w-full py-2 px-2">
+                                                            <span class="loading loading-spinner loading-md mb-2"></span>
+                                                            <span class="text-xs font-medium text-base-content"
+                                                                x-text="getSlotValue('{{ $slotType }}', 'statusText', null)"></span>
+                                                            <span class="text-xs text-base-content/60 mt-0.5"
+                                                                x-show="getSlotValue('{{ $slotType }}', 'compressInfo', null)"
+                                                                x-text="getSlotValue('{{ $slotType }}', 'compressInfo', null)"></span>
+                                                            <div class="w-full max-w-52 mt-3">
+                                                                <div class="w-full bg-base-300 rounded-full h-2 overflow-hidden">
+                                                                    <div class="bg-base-content h-2 rounded-full transition-all duration-150"
+                                                                        :style="`width: ${getSlotValue('{{ $slotType }}', 'progress', null)}%`"></div>
+                                                                </div>
+                                                                <div class="flex justify-between text-[11px] text-base-content/60 mt-1">
+                                                                    <span>Proses</span>
+                                                                    <span x-text="getSlotValue('{{ $slotType }}', 'progress', null) + '%'"></span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {{-- Default / Preview fallback foto profil --}}
+                                                        <div x-show="!getSlotValue('{{ $slotType }}', 'isProcessing', null)"
+                                                            class="flex flex-col items-center justify-center w-full">
+                                                            <template x-if="useProfilePhoto && selectedPersonnel && selectedPersonnel.has_foto">
+                                                                <div class="flex flex-col items-center mb-2">
+                                                                    <img :src="selectedPersonnel.foto_url" alt="Foto Profil"
+                                                                        class="w-16 h-16 rounded-lg object-cover border border-base-300 mb-1.5">
+                                                                    <span class="text-xs text-base-content/70">
+                                                                        Menggunakan foto profil personel
+                                                                    </span>
+                                                                </div>
+                                                            </template>
+                                                            <template x-if="!useProfilePhoto || !selectedPersonnel || !selectedPersonnel.has_foto">
+                                                                <div class="flex flex-col items-center mb-2 text-base-content/50">
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                        viewBox="0 0 24 24" stroke-width="1.5"
+                                                                        stroke="currentColor" class="size-8 mb-1">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                                            d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+                                                                    </svg>
+                                                                    <span class="text-xs">
+                                                                        Tarik foto ke sini atau pilih file (otomatis WebP &le; 60KB)
+                                                                    </span>
+                                                                </div>
+                                                            </template>
+
+                                                            <button type="button" @click="$el.parentElement.querySelector('input[type=file]').click()"
+                                                                :disabled="useProfilePhoto"
+                                                                class="btn btn-sm btn-outline border-base-300 mt-1 gap-1.5">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                    viewBox="0 0 24 24" stroke-width="1.8"
+                                                                    stroke="currentColor" class="size-4">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                                        d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                                                                </svg>
+                                                                <span>Pilih Foto</span>
+                                                            </button>
+
+                                                            <input type="file"
+                                                                :disabled="useProfilePhoto"
+                                                                @change="handleFileSelect($event, '{{ $slotType }}', null)"
+                                                                accept="image/jpeg,image/png,image/jpg,image/webp"
+                                                                class="hidden">
+                                                        </div>
+
+                                                        <div x-show="getSlotValue('{{ $slotType }}', 'errorMsg', null)" x-cloak
+                                                            class="mt-2 text-error text-xs font-medium"
+                                                            x-text="getSlotValue('{{ $slotType }}', 'errorMsg', null)"></div>
+                                                    </div>
+                                                @endif
+
+                                                @error($wireErrorKey)
+                                                    <span class="text-error text-xs mt-1">{{ $message }}</span>
+                                                @enderror
                                             </div>
-                                        @endif
+                                        @endforeach
+                                    </div>
+                                </div>
+
+                                {{-- Foto Tanggal Tambahan (Dirender Instan di Alpine.js) --}}
+                                <template x-for="(extraDate, extraIdx) in extraDates" :key="extraIdx">
+                                    <div class="p-3.5 rounded-xl border border-base-300/80 bg-base-200/20">
+                                        <div class="text-xs font-semibold text-base-content/80 mb-2.5 flex items-center justify-between">
+                                            <span x-text="'Tanggal ' + (extraIdx + 2) + ' · ' + formatDateLabel(extraDate)"></span>
+                                        </div>
 
                                         <div class="grid grid-cols-1 gap-4"
                                             :class="sesi === 'keduanya' ? 'sm:grid-cols-2' : 'sm:grid-cols-1'">
-                                            @foreach (['masuk', 'pulang'] as $slotType)
-                                                @php
-                                                    $isMasuk = $slotType === 'masuk';
-                                                    $uploadedPhoto = $extraIdx === null
-                                                        ? ($isMasuk ? $fotoMasuk : $fotoPulang)
-                                                        : ($isMasuk ? ($extraFotoMasuk[$extraIdx] ?? null) : ($extraFotoPulang[$extraIdx] ?? null));
-                                                    $wireErrorKey = $extraIdx === null
-                                                        ? ($isMasuk ? 'fotoMasuk' : 'fotoPulang')
-                                                        : (($isMasuk ? 'extraFotoMasuk.' : 'extraFotoPulang.') . $extraIdx);
-                                                    $slotTitle = $isMasuk ? 'Foto Masuk (WebP maks. 60KB)' : 'Foto Pulang (WebP maks. 60KB)';
-                                                    $altText = $isMasuk ? 'Preview Foto Masuk' : 'Preview Foto Pulang';
-                                                @endphp
-                                                <div x-show="sesi === '{{ $slotType }}' || sesi === 'keduanya'" class="form-control w-full">
+                                            <template x-for="slotType in ['masuk', 'pulang']" :key="slotType">
+                                                <div x-show="sesi === slotType || sesi === 'keduanya'" class="form-control w-full">
                                                     <label class="label mb-1 px-1">
-                                                        <span class="label-text text-xs font-medium text-base-content/80">
-                                                            {{ $slotTitle }}
-                                                        </span>
+                                                        <span class="label-text text-xs font-medium text-base-content/80"
+                                                            x-text="slotType === 'masuk' ? 'Foto Masuk (WebP maks. 60KB)' : 'Foto Pulang (WebP maks. 60KB)'"></span>
                                                     </label>
 
-                                                    @if ($uploadedPhoto && (!method_exists($uploadedPhoto, 'isPreviewable') || $uploadedPhoto->isPreviewable()))
-                                                        <div wire:key="foto-{{ $slotType }}-preview-{{ $dateSlot['key'] }}-{{ $uploadIteration }}">
-                                                            <div
-                                                                class="w-full aspect-4/3 bg-base-200/70 rounded-xl overflow-hidden border border-base-300 flex items-center justify-center">
-                                                                <img src="{{ $uploadedPhoto->temporaryUrl() }}" alt="{{ $altText }}"
-                                                                    class="w-full h-full object-contain">
-                                                            </div>
-                                                            <div class="mt-2 flex items-center justify-between text-xs">
-                                                                <span class="text-base-content/70"
-                                                                    x-show="getSlotValue('{{ $slotType }}', 'compressInfo', {{ $extraJsArg }})"
-                                                                    x-text="getSlotValue('{{ $slotType }}', 'compressInfo', {{ $extraJsArg }})"></span>
-                                                                <button type="button" wire:click="removeFoto('{{ $slotType }}', {{ $extraJsArg }})"
-                                                                    @click="resetSlot('{{ $slotType }}', {{ $extraJsArg }})"
-                                                                    class="text-error hover:underline font-medium flex items-center gap-1 ml-auto">
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                                                                        viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"
-                                                                        class="size-4">
-                                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                                            d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                                                    </svg>
-                                                                    <span>Hapus Foto</span>
-                                                                </button>
-                                                            </div>
+                                                    {{-- Preview lokal setelah upload sukses --}}
+                                                    <div x-show="getSlotValue(slotType, 'hasUploaded', extraIdx) && getSlotValue(slotType, 'previewUrl', extraIdx)" x-cloak>
+                                                        <div
+                                                            class="w-full aspect-4/3 bg-base-200/70 rounded-xl overflow-hidden border border-base-300 flex items-center justify-center">
+                                                            <img :src="getSlotValue(slotType, 'previewUrl', extraIdx)"
+                                                                :alt="slotType === 'masuk' ? 'Preview Foto Masuk' : 'Preview Foto Pulang'"
+                                                                class="w-full h-full object-contain">
                                                         </div>
-                                                    @else
-                                                        <div wire:key="foto-{{ $slotType }}-dropzone-{{ $dateSlot['key'] }}-{{ $uploadIteration }}"
-                                                            class="relative flex flex-col items-center justify-center w-full min-h-44 border-2 border-dashed border-base-300 rounded-xl p-4 text-center transition-colors"
-                                                            :class="useProfilePhoto ? 'opacity-60 bg-base-200/50 cursor-not-allowed' : 'bg-base-200/30 hover:bg-base-200/50'"
-                                                            @dragover.prevent
-                                                            @drop.prevent="if (!useProfilePhoto && !getSlotValue('{{ $slotType }}', 'isProcessing', {{ $extraJsArg }}) && $event.dataTransfer.files && $event.dataTransfer.files[0]) processFile($event.dataTransfer.files[0], '{{ $slotType }}', {{ $extraJsArg }})">
+                                                        <div class="mt-2 flex items-center justify-between text-xs">
+                                                            <span class="text-base-content/70"
+                                                                x-show="getSlotValue(slotType, 'compressInfo', extraIdx)"
+                                                                x-text="getSlotValue(slotType, 'compressInfo', extraIdx)"></span>
+                                                            <button type="button"
+                                                                @click="clearExtraUploadedPhoto(slotType, extraIdx)"
+                                                                class="text-error hover:underline font-medium flex items-center gap-1 ml-auto">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                    viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"
+                                                                    class="size-4">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                                        d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                                                </svg>
+                                                                <span>Hapus Foto</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
 
-                                                            {{-- Progress kompresi & upload --}}
-                                                            <div x-show="getSlotValue('{{ $slotType }}', 'isProcessing', {{ $extraJsArg }})" x-cloak
-                                                                class="flex flex-col items-center justify-center w-full py-2 px-2">
-                                                                <span class="loading loading-spinner loading-md mb-2"></span>
-                                                                <span class="text-xs font-medium text-base-content"
-                                                                    x-text="getSlotValue('{{ $slotType }}', 'statusText', {{ $extraJsArg }})"></span>
-                                                                <span class="text-xs text-base-content/60 mt-0.5"
-                                                                    x-show="getSlotValue('{{ $slotType }}', 'compressInfo', {{ $extraJsArg }})"
-                                                                    x-text="getSlotValue('{{ $slotType }}', 'compressInfo', {{ $extraJsArg }})"></span>
-                                                                <div class="w-full max-w-52 mt-3">
-                                                                    <div class="w-full bg-base-300 rounded-full h-2 overflow-hidden">
-                                                                        <div class="bg-base-content h-2 rounded-full transition-all duration-150"
-                                                                            :style="`width: ${getSlotValue('{{ $slotType }}', 'progress', {{ $extraJsArg }})}%`"></div>
-                                                                    </div>
-                                                                    <div class="flex justify-between text-[11px] text-base-content/60 mt-1">
-                                                                        <span>Proses</span>
-                                                                        <span x-text="getSlotValue('{{ $slotType }}', 'progress', {{ $extraJsArg }}) + '%'"></span>
-                                                                    </div>
+                                                    {{-- Dropzone --}}
+                                                    <div x-show="!(getSlotValue(slotType, 'hasUploaded', extraIdx) && getSlotValue(slotType, 'previewUrl', extraIdx))"
+                                                        class="relative flex flex-col items-center justify-center w-full min-h-44 border-2 border-dashed border-base-300 rounded-xl p-4 text-center transition-colors"
+                                                        :class="useProfilePhoto ? 'opacity-60 bg-base-200/50 cursor-not-allowed' : 'bg-base-200/30 hover:bg-base-200/50'"
+                                                        @dragover.prevent
+                                                        @drop.prevent="if (!useProfilePhoto && !getSlotValue(slotType, 'isProcessing', extraIdx) && $event.dataTransfer.files && $event.dataTransfer.files[0]) processFile($event.dataTransfer.files[0], slotType, extraIdx)">
+
+                                                        <div x-show="getSlotValue(slotType, 'isProcessing', extraIdx)" x-cloak
+                                                            class="flex flex-col items-center justify-center w-full py-2 px-2">
+                                                            <span class="loading loading-spinner loading-md mb-2"></span>
+                                                            <span class="text-xs font-medium text-base-content"
+                                                                x-text="getSlotValue(slotType, 'statusText', extraIdx)"></span>
+                                                            <span class="text-xs text-base-content/60 mt-0.5"
+                                                                x-show="getSlotValue(slotType, 'compressInfo', extraIdx)"
+                                                                x-text="getSlotValue(slotType, 'compressInfo', extraIdx)"></span>
+                                                            <div class="w-full max-w-52 mt-3">
+                                                                <div class="w-full bg-base-300 rounded-full h-2 overflow-hidden">
+                                                                    <div class="bg-base-content h-2 rounded-full transition-all duration-150"
+                                                                        :style="`width: ${getSlotValue(slotType, 'progress', extraIdx)}%`"></div>
+                                                                </div>
+                                                                <div class="flex justify-between text-[11px] text-base-content/60 mt-1">
+                                                                    <span>Proses</span>
+                                                                    <span x-text="getSlotValue(slotType, 'progress', extraIdx) + '%'"></span>
                                                                 </div>
                                                             </div>
-
-                                                            {{-- Default / Preview fallback foto profil --}}
-                                                            <div x-show="!getSlotValue('{{ $slotType }}', 'isProcessing', {{ $extraJsArg }})"
-                                                                class="flex flex-col items-center justify-center w-full">
-                                                                <template x-if="useProfilePhoto && selectedPersonnel && selectedPersonnel.has_foto">
-                                                                    <div class="flex flex-col items-center mb-2">
-                                                                        <img :src="selectedPersonnel.foto_url" alt="Foto Profil"
-                                                                            class="w-16 h-16 rounded-lg object-cover border border-base-300 mb-1.5">
-                                                                        <span class="text-xs text-base-content/70">
-                                                                            Menggunakan foto profil personel
-                                                                        </span>
-                                                                    </div>
-                                                                </template>
-                                                                <template x-if="!useProfilePhoto || !selectedPersonnel || !selectedPersonnel.has_foto">
-                                                                    <div class="flex flex-col items-center mb-2 text-base-content/50">
-                                                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                                                                            viewBox="0 0 24 24" stroke-width="1.5"
-                                                                            stroke="currentColor" class="size-8 mb-1">
-                                                                            <path stroke-linecap="round" stroke-linejoin="round"
-                                                                                d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-                                                                        </svg>
-                                                                        <span class="text-xs">
-                                                                            Tarik foto ke sini atau pilih file (otomatis WebP &le; 60KB)
-                                                                        </span>
-                                                                    </div>
-                                                                </template>
-
-                                                                <button type="button" @click="$el.parentElement.querySelector('input[type=file]').click()"
-                                                                    :disabled="useProfilePhoto"
-                                                                    class="btn btn-sm btn-outline border-base-300 mt-1 gap-1.5">
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                                                                        viewBox="0 0 24 24" stroke-width="1.8"
-                                                                        stroke="currentColor" class="size-4">
-                                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                                            d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-                                                                    </svg>
-                                                                    <span>Pilih Foto</span>
-                                                                </button>
-
-                                                                <input type="file"
-                                                                    :disabled="useProfilePhoto"
-                                                                    @change="handleFileSelect($event, '{{ $slotType }}', {{ $extraJsArg }})"
-                                                                    accept="image/jpeg,image/png,image/jpg,image/webp"
-                                                                    class="hidden">
-                                                            </div>
-
-                                                            <div x-show="getSlotValue('{{ $slotType }}', 'errorMsg', {{ $extraJsArg }})" x-cloak
-                                                                class="mt-2 text-error text-xs font-medium"
-                                                                x-text="getSlotValue('{{ $slotType }}', 'errorMsg', {{ $extraJsArg }})"></div>
                                                         </div>
-                                                    @endif
 
-                                                    @error($wireErrorKey)
-                                                        <span class="text-error text-xs mt-1">{{ $message }}</span>
-                                                    @enderror
+                                                        <div x-show="!getSlotValue(slotType, 'isProcessing', extraIdx)"
+                                                            class="flex flex-col items-center justify-center w-full">
+                                                            <template x-if="useProfilePhoto && selectedPersonnel && selectedPersonnel.has_foto">
+                                                                <div class="flex flex-col items-center mb-2">
+                                                                    <img :src="selectedPersonnel.foto_url" alt="Foto Profil"
+                                                                        class="w-16 h-16 rounded-lg object-cover border border-base-300 mb-1.5">
+                                                                    <span class="text-xs text-base-content/70">
+                                                                        Menggunakan foto profil personel
+                                                                    </span>
+                                                                </div>
+                                                            </template>
+                                                            <template x-if="!useProfilePhoto || !selectedPersonnel || !selectedPersonnel.has_foto">
+                                                                <div class="flex flex-col items-center mb-2 text-base-content/50">
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                        viewBox="0 0 24 24" stroke-width="1.5"
+                                                                        stroke="currentColor" class="size-8 mb-1">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                                            d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+                                                                    </svg>
+                                                                    <span class="text-xs">
+                                                                        Tarik foto ke sini atau pilih file (otomatis WebP &le; 60KB)
+                                                                    </span>
+                                                                </div>
+                                                            </template>
+
+                                                            <button type="button" @click="$el.parentElement.querySelector('input[type=file]').click()"
+                                                                :disabled="useProfilePhoto"
+                                                                class="btn btn-sm btn-outline border-base-300 mt-1 gap-1.5">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                                                    viewBox="0 0 24 24" stroke-width="1.8"
+                                                                    stroke="currentColor" class="size-4">
+                                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                                        d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                                                                </svg>
+                                                                <span>Pilih Foto</span>
+                                                            </button>
+
+                                                            <input type="file"
+                                                                :disabled="useProfilePhoto"
+                                                                @change="handleFileSelect($event, slotType, extraIdx)"
+                                                                accept="image/jpeg,image/png,image/jpg,image/webp"
+                                                                class="hidden">
+                                                        </div>
+
+                                                        <div x-show="getSlotValue(slotType, 'errorMsg', extraIdx)" x-cloak
+                                                            class="mt-2 text-error text-xs font-medium"
+                                                            x-text="getSlotValue(slotType, 'errorMsg', extraIdx)"></div>
+                                                    </div>
                                                 </div>
-                                            @endforeach
+                                            </template>
                                         </div>
                                     </div>
-                                @endforeach
+                                </template>
                             </div>
                         </div>
 
@@ -583,48 +665,44 @@
                                 Tanggal Tambahan
                             </h4>
                             <p class="text-xs text-base-content/60 mt-0.5">
-                                Total {{ count($extraDates) + 1 }} tanggal diinput
+                                Total <span x-text="extraDates.length + 1"></span> tanggal diinput
                             </p>
                         </div>
-                        <button type="button" wire:click="addDate"
+                        <button type="button" @click="addExtraDate()"
                             class="btn btn-sm btn-outline border-base-300 gap-1">
                             <span>+ Tambah Tanggal</span>
                         </button>
                     </div>
 
-                    @if (count($extraDates) === 0)
-                        <div class="py-6 text-center text-xs text-base-content/60">
-                            Belum ada tanggal tambahan. Klik <strong>+ Tambah Tanggal</strong> untuk menginput beberapa hari sekaligus dalam 1 kali simpan.
-                        </div>
-                    @else
-                        <div class="mt-3 space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
-                            @foreach ($extraDates as $idx => $extraDate)
-                                <div wire:key="extra-date-row-{{ $idx }}">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-medium text-base-content/60 w-16 shrink-0">
-                                            Tanggal {{ $idx + 2 }}
-                                        </span>
-                                        <input type="date"
-                                            wire:model.live="extraDates.{{ $idx }}"
-                                            class="input input-bordered input-sm flex-1 @error('extraDates.' . $idx) input-error @enderror">
-                                        <button type="button" wire:click="removeExtraDate({{ $idx }})"
-                                            class="btn btn-ghost btn-sm btn-square text-error"
-                                            title="Hapus tanggal">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-                                                viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"
-                                                class="size-4">
-                                                <path stroke-linecap="round" stroke-linejoin="round"
-                                                    d="M6 18 18 6M6 6l12 12" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                    @error('extraDates.' . $idx)
-                                        <span class="text-error text-xs mt-0.5 block">{{ $message }}</span>
-                                    @enderror
-                                </div>
-                            @endforeach
-                        </div>
-                    @endif
+                    <div x-show="extraDates.length === 0" class="py-6 text-center text-xs text-base-content/60">
+                        Belum ada tanggal tambahan. Klik <strong>+ Tambah Tanggal</strong> untuk menginput beberapa hari sekaligus dalam 1 kali simpan.
+                    </div>
+
+                    <div x-show="extraDates.length > 0" x-cloak class="mt-3 space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+                        <template x-for="(extraDate, idx) in extraDates" :key="idx">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-medium text-base-content/60 w-16 shrink-0"
+                                    x-text="'Tanggal ' + (idx + 2)"></span>
+                                <input type="date"
+                                    x-model="extraDates[idx]"
+                                    class="input input-bordered input-sm flex-1">
+                                <button type="button" @click="removeExtraDateClient(idx)"
+                                    class="btn btn-ghost btn-sm btn-square text-error"
+                                    title="Hapus tanggal">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none"
+                                        viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"
+                                        class="size-4">
+                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                            d="M6 18 18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+
+                    @error('extraDates.*')
+                        <span class="text-error text-xs mt-2 block">{{ $message }}</span>
+                    @enderror
                 </div>
             </div>
         </div>
@@ -634,7 +712,17 @@
         (function() {
             function registerAbsensiInputForm() {
                 if (typeof Alpine !== 'undefined' && Alpine.data) {
-                    Alpine.data('absensiInputForm', (config) => ({
+                    Alpine.data('absensiInputForm', () => {
+                        let config = {};
+                        const bootstrapEl = document.getElementById('absensi-input-bootstrap');
+                        if (bootstrapEl && bootstrapEl.textContent) {
+                            try {
+                                config = JSON.parse(bootstrapEl.textContent);
+                            } catch (e) {
+                                config = {};
+                            }
+                        }
+                        return {
                         personnels: config.personnels || [],
                         shifts: config.shifts || [],
                         kantors: config.kantors || [],
@@ -645,6 +733,7 @@
                         selectedPersonnel: null,
 
                         tanggal: @entangle('tanggal'),
+                        extraDates: @entangle('extraDates'),
                         shiftId: @entangle('shiftId'),
                         sesi: @entangle('sesi'),
                         jamMasuk: @entangle('jamMasuk'),
@@ -743,9 +832,62 @@
                             if (payload.lngPulang !== undefined) this.lngPulang = payload.lngPulang || '';
                         },
 
+                        nextDateString(ymd) {
+                            const parts = String(ymd || '').split('-').map(Number);
+                            if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+                                const now = new Date();
+                                return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                            }
+                            const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+                            return dt.toISOString().slice(0, 10);
+                        },
+
+                        formatDateLabel(ymd) {
+                            if (!ymd) return '-';
+                            const parts = String(ymd).split('-').map(Number);
+                            if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return ymd;
+                            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                            return `${String(parts[2]).padStart(2, '0')} ${months[parts[1] - 1] || parts[1]} ${parts[0]}`;
+                        },
+
+                        addExtraDate() {
+                            const existing = [this.tanggal, ...this.extraDates].filter(Boolean);
+                            const seed = existing.length > 0 ? existing[existing.length - 1] : '';
+                            let candidate = this.nextDateString(seed);
+                            while (existing.includes(candidate)) {
+                                candidate = this.nextDateString(candidate);
+                            }
+                            this.extraDates.push(candidate);
+                            this.extraPhotoStates.push({
+                                masuk: this.defaultPhotoSlotState(),
+                                pulang: this.defaultPhotoSlotState(),
+                            });
+                        },
+
+                        removeExtraDateClient(idx) {
+                            const hadAnyUpload = this.extraPhotoStates.some(
+                                (st) => st && ((st.masuk && st.masuk.hasUploaded) || (st.pulang && st.pulang.hasUploaded))
+                            );
+                            const state = this.extraPhotoStates[idx];
+                            if (state) {
+                                this.revokeSlotPreview(state.masuk);
+                                this.revokeSlotPreview(state.pulang);
+                            }
+                            this.extraDates.splice(idx, 1);
+                            this.extraPhotoStates.splice(idx, 1);
+                            if (hadAnyUpload) {
+                                this.$wire.removeExtraDatePhotos(idx);
+                            }
+                        },
+
                         onExtraDateRemoved(detail) {
                             const payload = Array.isArray(detail) ? (detail[0] || {}) : (detail || {});
                             if (typeof payload.index === 'number') {
+                                const state = this.extraPhotoStates[payload.index];
+                                if (state) {
+                                    this.revokeSlotPreview(state.masuk);
+                                    this.revokeSlotPreview(state.pulang);
+                                }
                                 this.extraPhotoStates.splice(payload.index, 1);
                             }
                         },
@@ -969,8 +1111,18 @@
                                 progress: 0,
                                 statusText: '',
                                 compressInfo: '',
-                                errorMsg: ''
+                                errorMsg: '',
+                                previewUrl: ''
                             };
+                        },
+
+                        revokeSlotPreview(slotObj) {
+                            if (slotObj && slotObj.previewUrl) {
+                                try {
+                                    URL.revokeObjectURL(slotObj.previewUrl);
+                                } catch (e) {}
+                                slotObj.previewUrl = '';
+                            }
                         },
 
                         resetSlot(slot, extraIndex = null) {
@@ -978,7 +1130,26 @@
                                 this.setSlotState(slot, this.defaultPhotoSlotState());
                                 return;
                             }
+                            const entry = this.extraPhotoStates[extraIndex];
+                            if (entry && entry[slot]) {
+                                this.revokeSlotPreview(entry[slot]);
+                            }
                             this.setSlotState(slot, this.defaultPhotoSlotState(), extraIndex);
+                        },
+
+                        clearExtraUploadedPhoto(slot, extraIdx) {
+                            this.resetSlot(slot, extraIdx);
+                            this.$wire.removeFoto(slot, extraIdx);
+                        },
+
+                        clearAllExtraPreviews() {
+                            this.extraPhotoStates.forEach((st) => {
+                                if (st) {
+                                    this.revokeSlotPreview(st.masuk);
+                                    this.revokeSlotPreview(st.pulang);
+                                }
+                            });
+                            this.extraPhotoStates = [];
                         },
 
                         onToggleProfilePhoto() {
@@ -989,7 +1160,7 @@
                                 const hadUpload = this.hasUploadedMasuk || this.hasUploadedPulang || hadExtraUpload;
                                 this.resetSlot('masuk');
                                 this.resetSlot('pulang');
-                                this.extraPhotoStates = [];
+                                this.clearAllExtraPreviews();
                                 if (hadUpload) {
                                     this.$wire.clearUploadedPhotos();
                                 }
@@ -1002,7 +1173,7 @@
                             this.dropdownOpen = false;
                             this.resetSlot('masuk');
                             this.resetSlot('pulang');
-                            this.extraPhotoStates = [];
+                            this.clearAllExtraPreviews();
                         },
 
                         handleFileSelect(event, slot, extraIndex = null) {
@@ -1102,6 +1273,10 @@
                                     ? (slot === 'masuk' ? 'fotoMasuk' : 'fotoPulang')
                                     : ((slot === 'masuk' ? 'extraFotoMasuk.' : 'extraFotoPulang.') + extraIndex);
 
+                                const localPreviewUrl = (extraIndex !== null && extraIndex !== undefined)
+                                    ? URL.createObjectURL(compressedFile)
+                                    : '';
+
                                 await new Promise((resolve, reject) => {
                                     this.$wire.upload(
                                         targetProp,
@@ -1111,11 +1286,17 @@
                                                 progress: 100,
                                                 statusText: 'Selesai',
                                                 isProcessing: false,
-                                                hasUploaded: true
+                                                hasUploaded: true,
+                                                previewUrl: localPreviewUrl
                                             }, extraIndex);
                                             resolve();
                                         },
                                         (error) => {
+                                            if (localPreviewUrl) {
+                                                try {
+                                                    URL.revokeObjectURL(localPreviewUrl);
+                                                } catch (e) {}
+                                            }
                                             reject(new Error(error || 'Gagal mengunggah foto.'));
                                         },
                                         (event) => {
@@ -1246,6 +1427,7 @@
                             });
                         }
                     }));
+                    });
                 }
             }
 

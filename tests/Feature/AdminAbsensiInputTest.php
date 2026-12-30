@@ -449,8 +449,8 @@ test('can add multiple dates with matching photo slots and save separate absensi
         ->assertSet('extraDates', ['2026-12-02', '2026-12-03'])
         ->call('removeExtraDate', 1)
         ->assertSet('extraDates', ['2026-12-02'])
-        ->assertSee('Tanggal 1')
-        ->assertSee('Tanggal 2')
+        ->assertSee('Tanggal Tambahan')
+        ->assertSee('addExtraDate()')
         ->set('shiftId', $shift->id)
         ->set('useProfilePhoto', false)
         ->set('fotoMasuk', $fotoInDay1)
@@ -477,4 +477,68 @@ test('can add multiple dates with matching photo slots and save separate absensi
     Storage::disk('public')->assertExists($day1->foto_pulang);
     Storage::disk('public')->assertExists($day2->foto_masuk);
     Storage::disk('public')->assertExists($day2->foto_pulang);
+});
+
+test('bootstrap master data is embedded only on initial render and client extraDates syncs photos on removal and save', function () {
+    $opd = Opd::create(['name' => 'Diskominfo']);
+    $penugasan = Penugasan::create(['name' => 'Operasional']);
+    $kantor = Kantor::create([
+        'opd_id' => $opd->id,
+        'name' => 'Kantor Pusat',
+        'latitude' => 0.50706770,
+        'longitude' => 101.44777930,
+        'radius_meter' => 100,
+        'is_active' => true,
+    ]);
+    $shift = Shift::create([
+        'name' => 'Pagi',
+        'type' => 'shift',
+        'start_time' => '08:00:00',
+        'end_time' => '16:00:00',
+    ]);
+    $personnel = createTestPersonnel([
+        'name' => 'Rina Kartika',
+        'opd_id' => $opd->id,
+        'penugasan_id' => $penugasan->id,
+        'kantor_id' => $kantor->id,
+        'attendance_type' => 'SCHEDULED',
+    ]);
+
+    $user = User::factory()->create();
+    $user->assignRole('admin-input');
+    $user->opds()->attach($opd->id);
+
+    $component = Livewire::actingAs($user)
+        ->test('admin::absensi-input');
+
+    // Initial render embeds bootstrap master data inside wire:ignore script
+    $initialHtml = $component->html();
+    expect($initialHtml)->toContain('id="absensi-input-bootstrap"');
+    expect($initialHtml)->toContain('Rina Kartika');
+
+    // Subsequent update does not re-emit master data payload
+    $component->call('selectPersonnel', $personnel->id);
+    $subsequentHtml = $component->html();
+    expect($subsequentHtml)->toContain('<script type="application/json" id="absensi-input-bootstrap">[]</script>');
+
+    // Simulate client-side Alpine extraDates + photo reindex when removing index 0 while index 1 has uploaded photos
+    $fotoInDay3 = UploadedFile::fake()->image('day3_in.webp');
+    $fotoOutDay3 = UploadedFile::fake()->image('day3_out.webp');
+
+    $component
+        ->set('tanggal', '2026-12-10')
+        ->set('extraDates', ['2026-12-11', '2026-12-12'])
+        ->set('useProfilePhoto', false)
+        ->set('extraFotoMasuk.1', $fotoInDay3)
+        ->set('extraFotoPulang.1', $fotoOutDay3)
+        ->set('extraDates', ['2026-12-12'])
+        ->call('removeExtraDatePhotos', 0)
+        ->set('shiftId', $shift->id)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $day3 = Absensi::where('personnel_id', $personnel->id)->whereDate('tanggal', '2026-12-12')->first();
+    expect($day3)->not->toBeNull();
+    expect($day3->foto_masuk)->toStartWith("absensi/2026-12-12/in_{$personnel->id}_");
+    expect($day3->foto_pulang)->toStartWith("absensi/2026-12-12/out_{$personnel->id}_");
 });
