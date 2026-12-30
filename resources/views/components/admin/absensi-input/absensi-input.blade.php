@@ -1426,7 +1426,7 @@
                                 reader.readAsDataURL(file);
                             });
                         }
-                    }));
+                    };
                     });
                 }
             }
