@@ -225,6 +225,15 @@
                                     <option value="TELAT">TELAT</option>
                                 </select>
                             </div>
+                            <div class="flex flex-wrap gap-1.5 mt-2">
+                                <template x-for="preset in ['07:00', '07:30', '08:00', '08:05', '08:15', '08:30']" :key="preset">
+                                    <button type="button"
+                                        @click="applyPresetTime('masuk', preset)"
+                                        :class="jamMasuk === preset ? 'btn-neutral' : 'btn-outline border-base-300 text-base-content/75'"
+                                        class="btn btn-xs font-medium"
+                                        x-text="preset"></button>
+                                </template>
+                            </div>
                             @error('jamMasuk')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
                             @enderror
@@ -255,6 +264,15 @@
                                     <option value="HADIR">HADIR</option>
                                     <option value="PC">PC</option>
                                 </select>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5 mt-2">
+                                <template x-for="preset in ['16:00', '16:05', '16:15', '16:30', '17:00', '17:30']" :key="preset">
+                                    <button type="button"
+                                        @click="applyPresetTime('pulang', preset)"
+                                        :class="jamPulang === preset ? 'btn-neutral' : 'btn-outline border-base-300 text-base-content/75'"
+                                        class="btn btn-xs font-medium"
+                                        x-text="preset"></button>
+                                </template>
                             </div>
                             @error('jamPulang')
                                 <span class="text-error text-xs mt-1">{{ $message }}</span>
@@ -1037,6 +1055,16 @@
                                 this.assignRandomCoords(found.latitude, found.longitude, found.radius_meter);
                             } else {
                                 this.assignRandomCoords(null, null, 0);
+                            }
+                        },
+
+                        applyPresetTime(type, value) {
+                            if (type === 'masuk') {
+                                this.jamMasuk = value;
+                                this.recomputeStatusMasuk();
+                            } else {
+                                this.jamPulang = value;
+                                this.recomputeStatusPulang();
                             }
                         },
 
